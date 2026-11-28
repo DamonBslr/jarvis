@@ -24,6 +24,7 @@
  *
  * Runs under Electron-as-Node (ELECTRON_RUN_AS_NODE=1). No dependencies.
  */
+import { request } from 'node:http'
 import { createInterface } from 'node:readline'
 
 const URL_ = process.env.JARVIS_BRIDGE_URL!
@@ -385,11 +386,43 @@ const TOOLS: Tool[] = [
 const REMOTE_GROUPS = ['computer'].filter((g) => GROUPS.has(g))
 let remoteTools: Promise<Tool[]> | null = null
 
-async function post(path: string, body: object): Promise<Response> {
-  return fetch(`${URL_}${path}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-jarvis-token': TOKEN },
-    body: JSON.stringify({ runId: RUN_ID, ...body })
+type Reply = { ok: boolean; status: number; header(name: string): string | undefined; text(): Promise<string> }
+
+/**
+ * POST to the Jarvis main process over node:http, not fetch. Jarvis holds the response open until the user
+ * answers a card (approvals, questions, connect_service: up to 10 minutes), and fetch (undici) gives up after
+ * 300 s without response headers with a bare "fetch failed". node:http has no such limit by default.
+ */
+function post(path: string, body: object): Promise<Reply> {
+  const payload = JSON.stringify({ runId: RUN_ID, ...body })
+  return new Promise((resolve, reject) => {
+    const req = request(
+      `${URL_}${path}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload), 'x-jarvis-token': TOKEN }
+      },
+      (res) => {
+        const chunks: Buffer[] = []
+        res.on('data', (c: Buffer) => chunks.push(c))
+        res.on('error', reject)
+        res.on('end', () => {
+          const status = res.statusCode ?? 0
+          const text = Buffer.concat(chunks).toString('utf8')
+          resolve({
+            ok: status >= 200 && status < 300,
+            status,
+            header: (name) => {
+              const v = res.headers[name.toLowerCase()]
+              return Array.isArray(v) ? v.join(', ') : v
+            },
+            text: async () => text
+          })
+        })
+      }
+    )
+    req.on('error', (e) => reject(new Error(`Jarvis is not reachable (${e.message}). Is the app still running?`)))
+    req.end(payload)
   })
 }
 
@@ -404,13 +437,10 @@ async function listTools(): Promise<Tool[]> {
   if (PROXY) return ((await proxyJson('list')) as Omit<Tool, 'group'>[]).map((t) => ({ ...t, group: 'proxy' }))
   const local = TOOLS.filter((t) => GROUPS.has(t.group))
   if (!REMOTE_GROUPS.length) return local
-  remoteTools ??= fetch(`${URL_}/tools`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-jarvis-token': TOKEN },
-    body: JSON.stringify({ runId: RUN_ID, groups: REMOTE_GROUPS })
-  }).then(async (res) => {
-    if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`)
-    return (await res.json()) as Tool[]
+  remoteTools ??= post('/tools', { groups: REMOTE_GROUPS }).then(async (res) => {
+    const text = await res.text()
+    if (!res.ok) throw new Error(text || `HTTP ${res.status}`)
+    return JSON.parse(text) as Tool[]
   })
   try {
     return [...local, ...(await remoteTools)]
@@ -427,8 +457,8 @@ async function call(name: string, args: unknown): Promise<{ content: Content; is
   const res = PROXY ? await post('/proxy', { connection: PROXY, op: 'call', name, args }) : await post('/tool', { name, args })
   const text = await res.text()
   if (!res.ok) throw new Error(text || `HTTP ${res.status}`)
-  const isError = res.headers.get('x-jarvis-error') === '1'
-  if (res.headers.get('x-jarvis-content') === 'mcp') return { content: JSON.parse(text) as Content, ...(isError ? { isError } : {}) }
+  const isError = res.header('x-jarvis-error') === '1'
+  if (res.header('x-jarvis-content') === 'mcp') return { content: JSON.parse(text) as Content, ...(isError ? { isError } : {}) }
   return { content: [{ type: 'text', text }] }
 }
 
