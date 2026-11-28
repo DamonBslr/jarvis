@@ -41,6 +41,28 @@ const scenes: Scene[] = [
   { name: '03-chat-linear', url: '?scene=chat', prep: click('Linear') },
   { name: '04-approval', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('tool')) },
   { name: '05-connect', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('connect')) },
+  { name: '05b-question', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('question')) },
+  {
+    name: '05c-questions',
+    url: '?scene=chat',
+    prep: async (p) => {
+      await p.evaluate(() => (window as any).__mock.approve('questions'))
+      await p.waitForTimeout(150)
+      await p.getByRole('checkbox', { name: /Staging/ }).click()
+      await p.getByRole('checkbox', { name: /Production/ }).click()
+    }
+  },
+  { name: '05d-input-number', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('number')) },
+  {
+    name: '05e-input-secret',
+    url: '?scene=chat',
+    prep: async (p) => {
+      await p.evaluate(() => (window as any).__mock.approve('secret'))
+      await p.waitForTimeout(150)
+      await p.keyboard.type('npm_aB3dEfGh1jKlMnOp')
+    }
+  },
+  { name: '05f-secret-use', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('secretUse')) },
   { name: '06-projects', url: '?scene=chat', prep: click('Projects') },
   { name: '07-memory', url: '?scene=chat', prep: click('Memory') },
   { name: '08-automations', url: '?scene=chat', prep: click('Automations') },
@@ -112,7 +134,9 @@ const scenes: Scene[] = [
       await p.waitForTimeout(150)
       await p.locator('.panel').getByRole('button', { name: /tools/i }).first().click()
       await p.waitForTimeout(100)
-      await p.locator('.relay-status').evaluate((el) => el.scrollIntoView({ block: 'end' }))
+      await p.getByRole('button', { name: 'Test relay' }).click()
+      await p.waitForTimeout(150)
+      await p.locator('.relay-test').evaluate((el) => el.scrollIntoView({ block: 'end' }))
     }
   },
   { name: '09-settings', url: '?scene=chat', prep: click('Settings') },

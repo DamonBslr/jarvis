@@ -90,6 +90,9 @@ Every Claude Code / Codex run gets a built-in `jarvis` MCP server (`src/main/mcp
 | Tool | What it does |
 |---|---|
 | `approve` | Claude's `--permission-prompt-tool`. In **Edit files** mode, shell, git and network actions open a popup: **Allow** (`⌘↵`), **Deny** (`Esc`), or **Always allow \<tool\> in this chat**. |
+| `ask_user` | When the agent is stuck on a choice only you can make, it asks 1-4 multiple-choice questions in a dialog. Pick an option (number keys work when there's one question) or type your own answer, then **Answer** (`⌘↵`) or **Skip** (`Esc`). Claude and Codex both get it, but only in chats someone is watching, never in unattended automations. Claude's built-in `AskUserQuestion` is turned off, because headless Claude Code can't show it. |
+| `request_input` | Asks you for one value in a dialog: text, a number (with optional bounds) or a secret. Text and numbers go to the agent. |
+| `use_secret` | Secrets never reach the agent. It gets a `sec_…` reference, and Jarvis keeps the value in memory until the reply ends (30 minutes at most). To use it, the agent asks Jarvis to run a command; the value goes in as `$JARVIS_SECRET` or on stdin. You approve the exact command every time (no "always allow"). The command runs in your shell outside the agent's sandbox, with a 2 minute limit. The output comes back with the secret masked (raw, base64, hex, URL- and JSON-escaped). Masking can't catch every transformation, so the command approval is what protects you: deny anything that writes the secret to a file or sends it somewhere unexpected. |
 | `memory_search`, `remember` | Read and write your long-term memory |
 | `linear_my_issues`, `linear_get_issue` | Read Linear issues (allowed without a prompt) |
 | `linear_set_state`, `linear_comment` | Update Linear issues (asks first in Edit mode) |

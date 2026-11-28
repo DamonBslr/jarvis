@@ -504,7 +504,8 @@ app.whenReady().then(async () => {
   await startBridge({
     settings: () => store.getSettings(),
     requestApproval,
-    automationTool: (name, args, runId) => automations.agentTool(name, args, runRequest(runId))
+    automationTool: (name, args, runId) => automations.agentTool(name, args, runRequest(runId)),
+    runCwd: (runId) => runRequest(runId)?.cwd
   })
   connections.onConnectionsChanged(() => broadcast('jarvis:connections-changed'))
   knowledge.onKnowledgeEvents({

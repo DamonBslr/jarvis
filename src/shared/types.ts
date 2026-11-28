@@ -208,9 +208,49 @@ export interface ApprovalRequest {
     /** Ask the user for an API key/token in the dialog. It goes to the vault, never to the agent. */
     secretLabel?: string
   }
+  /** Set when the agent asks the user a question (ask_user); the dialog shows choices instead of a tool call. */
+  questions?: AskQuestion[]
+  /** Set when the agent asks for one value (request_input). A secret's value stays in the main process. */
+  prompt?: InputPrompt
+  /** Set when the agent wants to run a command with a secret (use_secret). Always asked, never "always allowed". */
+  secretUse?: { label: string; command: string; cwd: string; stdin: boolean }
 }
 
-export type ApprovalDecision = { behavior: 'allow'; secret?: string } | { behavior: 'deny'; message?: string }
+/** One value the agent asks the user for. */
+export interface InputPrompt {
+  kind: 'text' | 'number' | 'secret'
+  /** What to enter, e.g. "GitHub personal access token". */
+  label: string
+  /** Why the agent needs it. */
+  reason?: string
+  placeholder?: string
+  /** text: allow several lines. */
+  multiline?: boolean
+  /** number: bounds and whole numbers only. */
+  min?: number
+  max?: number
+  integer?: boolean
+}
+
+/** One multiple-choice question from the agent. The user can always type their own answer instead. */
+export interface AskQuestion {
+  question: string
+  /** Short chip label, e.g. "Auth method". */
+  header?: string
+  options: { label: string; description?: string }[]
+  multiSelect?: boolean
+}
+
+export type ApprovalDecision =
+  | {
+      behavior: 'allow'
+      secret?: string
+      /** ask_user: one answer per question, in order (labels joined with ", " for multi-select, or the user's own text). */
+      answers?: string[]
+      /** request_input: what the user entered. For a secret it goes to the main process only, never to the agent. */
+      value?: string
+    }
+  | { behavior: 'deny'; message?: string }
 
 /**
  * A service Jarvis's agents can use with the user's access.

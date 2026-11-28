@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { join, sep } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { shell } from 'electron'
-import type { ApprovalDecision, ApprovalRequest, Settings } from '@shared/types'
+import type { ApprovalDecision, ApprovalRequest, AskQuestion, InputPrompt, Settings } from '@shared/types'
 import { agentConnect, agentListConnections, proxyCall, proxyInit, proxyList } from '../connections'
 import { loadShellEnv } from '../shellEnv'
 import { embed } from '../memory/embed'
@@ -14,6 +14,7 @@ import * as linear from '../integrations/linear'
 import { getSecret } from '../secrets'
 import { computerTool } from '../tools/computer/defs'
 import { computerToolList, runComputerTool, type McpContentResult } from '../tools/computer/exec'
+import { defaultCwd, lookupSecret, runWithSecret, storeSecret } from './runSecrets'
 
 export interface BridgeDeps {
   settings(): Promise<Settings>
@@ -21,6 +22,8 @@ export interface BridgeDeps {
   requestApproval(req: ApprovalRequest): void
   /** automation_* tools, answered by the automations module for the run's chat. */
   automationTool(name: string, args: any, runId: string): Promise<string>
+  /** The run's workspace folder, if it has one. */
+  runCwd(runId: string): string | undefined
 }
 
 const token = randomBytes(24).toString('hex')
@@ -58,15 +61,113 @@ function askUser(
   runId: string,
   toolName: string,
   input: unknown,
-  connect?: ApprovalRequest['connect']
+  extra?: Pick<ApprovalRequest, 'connect' | 'questions' | 'prompt' | 'secretUse'>
 ): Promise<ApprovalDecision> {
   const requestId = randomUUID()
   return new Promise<ApprovalDecision>((resolve) => {
     // Unanswered prompts deny after 10 minutes so the CLI never hangs forever.
     const timer = setTimeout(() => respondApproval(requestId, { behavior: 'deny', message: 'No answer from user' }), 600_000)
     pending.set(requestId, { resolve, timer })
-    deps.requestApproval({ requestId, runId, toolName, input, ...(connect ? { connect } : {}) })
+    deps.requestApproval({ requestId, runId, toolName, input, ...extra })
   })
+}
+
+const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+
+/** Check ask_user input from the agent; errors go back to it so it can fix the call. */
+function parseQuestions(raw: unknown): AskQuestion[] {
+  if (!Array.isArray(raw) || raw.length === 0) throw new Error('questions must be a non-empty array')
+  if (raw.length > 4) throw new Error('ask at most 4 questions at once')
+  return raw.map((q: any, i) => {
+    const question = clip(q?.question, 500)
+    if (!question) throw new Error(`questions[${i}].question is empty`)
+    const options = (Array.isArray(q?.options) ? q.options : [])
+      .map((o: any) => ({ label: clip(typeof o === 'string' ? o : o?.label, 120), description: clip(o?.description, 300) }))
+      .filter((o: { label: string }) => o.label)
+    if (options.length < 2 || options.length > 4) throw new Error(`questions[${i}] needs 2-4 options with a label`)
+    if (new Set(options.map((o: { label: string }) => o.label)).size !== options.length) throw new Error(`questions[${i}] has duplicate option labels`)
+    return {
+      question,
+      ...(clip(q?.header, 24) ? { header: clip(q.header, 24) } : {}),
+      options: options.map((o: { label: string; description: string }) => (o.description ? o : { label: o.label })),
+      multiSelect: q?.multiSelect === true
+    }
+  })
+}
+
+async function askQuestions(deps: BridgeDeps, runId: string, args: any): Promise<string> {
+  const questions = parseQuestions(args?.questions)
+  const decision = await askUser(deps, runId, 'ask_user', { questions }, { questions })
+  if (decision.behavior !== 'allow') {
+    const why = decision.message === 'No answer from user' ? 'did not answer in time' : 'dismissed the questions without answering'
+    return `The user ${why}. Don't ask again right away: go with sensible defaults and say which you picked, or ask in your reply.`
+  }
+  const answers = decision.answers ?? []
+  return questions
+    .map((q, i) => {
+      const a = typeof answers[i] === 'string' ? answers[i].trim() : ''
+      return `Q: ${q.question}\nA: ${a || '(no answer)'}`
+    })
+    .join('\n\n')
+}
+
+const finite = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+
+/** request_input: one value from the user. A secret comes back as a reference, never as the value. */
+async function requestInput(deps: BridgeDeps, runId: string, args: any): Promise<string> {
+  const kind = args?.kind === 'number' || args?.kind === 'secret' ? args.kind : 'text'
+  const label = clip(args?.label, 200)
+  if (!label) throw new Error('label is empty')
+  const prompt: InputPrompt = {
+    kind,
+    label,
+    ...(clip(args?.reason, 500) ? { reason: clip(args.reason, 500) } : {}),
+    ...(clip(args?.placeholder, 120) ? { placeholder: clip(args.placeholder, 120) } : {}),
+    ...(kind === 'text' && args?.multiline === true ? { multiline: true } : {}),
+    ...(kind === 'number'
+      ? { min: finite(args?.min), max: finite(args?.max), integer: args?.integer === true }
+      : {})
+  }
+  const decision = await askUser(deps, runId, 'request_input', { kind, label, reason: prompt.reason }, { prompt })
+  if (decision.behavior !== 'allow' || typeof decision.value !== 'string' || !decision.value) {
+    const why = decision.behavior === 'deny' && decision.message === 'No answer from user' ? 'did not answer in time' : 'declined to enter it'
+    return `The user ${why}. Don't ask again right away; carry on without it or explain in your reply what you need it for.`
+  }
+  if (kind === 'secret') {
+    const ref = storeSecret(runId, label, decision.value)
+    return [
+      `The user entered the secret "${label}". You can't see it; its reference is ${ref}.`,
+      'Use it with use_secret: put $JARVIS_SECRET in the command, or pass stdin:true for tools that read it from stdin.',
+      'It works until this turn ends. Never try to print, encode or save it anywhere you could read it.'
+    ].join('\n')
+  }
+  if (kind === 'number') {
+    const n = Number(decision.value.trim())
+    const bad =
+      !Number.isFinite(n) ||
+      (prompt.integer && !Number.isInteger(n)) ||
+      (prompt.min !== undefined && n < prompt.min) ||
+      (prompt.max !== undefined && n > prompt.max)
+    if (bad) throw new Error(`The user's entry "${decision.value.slice(0, 40)}" is not a valid number for this field`)
+    return String(n)
+  }
+  return decision.value.slice(0, 20_000)
+}
+
+/** use_secret: Jarvis runs the command itself after the user approves exactly that command. */
+async function useSecret(deps: BridgeDeps, runId: string, args: any): Promise<string> {
+  const ref = clip(args?.secretRef, 100)
+  const secret = lookupSecret(runId, ref)
+  if (!secret) throw new Error(`Unknown or expired secretRef "${ref}". Ask for it again with request_input (kind "secret").`)
+  const command = typeof args?.command === 'string' ? args.command.trim() : ''
+  if (!command) throw new Error('command is empty')
+  if (command.length > 4000) throw new Error('command is too long')
+  const stdin = args?.stdin === true
+  if (!stdin && !command.includes('JARVIS_SECRET')) throw new Error('The command must use $JARVIS_SECRET, or pass stdin:true')
+  const cwd = defaultCwd(clip(args?.cwd, 1000) || deps.runCwd(runId))
+  const decision = await askUser(deps, runId, 'use_secret', { command, cwd }, { secretUse: { label: secret.label, command, cwd, stdin } })
+  if (decision.behavior !== 'allow') return 'The user did not allow this command. Don\'t retry it unchanged.'
+  return runWithSecret({ runId, value: secret.value, command, cwd, stdin })
 }
 
 const isMcpContent = (v: unknown): v is McpContentResult & { isError?: boolean } =>
@@ -94,6 +195,12 @@ async function handleTool(name: string, args: any, runId: string, deps: BridgeDe
         ? { behavior: 'allow', updatedInput: args.input }
         : { behavior: 'deny', message: decision.message || 'The user denied this action.' }
     }
+    case 'ask_user':
+      return askQuestions(deps, runId, args)
+    case 'request_input':
+      return requestInput(deps, runId, args)
+    case 'use_secret':
+      return useSecret(deps, runId, args)
     case 'memory_search': {
       const q = String(args.query ?? '')
       const vec = (await embed([q], settings))?.[0] ?? null
@@ -131,7 +238,7 @@ async function handleTool(name: string, args: any, runId: string, deps: BridgeDe
     case 'connect_service':
       return agentConnect(args, {
         runId,
-        ask: (toolName, input, connect) => askUser(deps, runId, toolName, input, connect),
+        ask: (toolName, input, connect) => askUser(deps, runId, toolName, input, connect ? { connect } : undefined),
         open: openInBrowser,
         env: await loadShellEnv()
       })

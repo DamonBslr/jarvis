@@ -16,7 +16,7 @@ import type {
 import { MessageView } from './MessageView'
 import { SettingsPanel } from './SettingsPanel'
 import { MemoryPanel } from './MemoryPanel'
-import { ApprovalDialog } from './ApprovalDialog'
+import { ApprovalDialog, canAlwaysAllow } from './ApprovalDialog'
 import { Workbench } from './Workbench'
 import { AutomationsPanel, describeSchedule, type AutomationIntent, type ChatRef } from './AutomationsPanel'
 import { ProjectsPanel } from './ProjectsPanel'
@@ -349,12 +349,14 @@ export function App() {
   useEffect(() => {
     return api.onApproval((req) => {
       const run = runsByRunId.current.get(req.runId)
-      if (run && !req.connect && alwaysAllow.current.get(run.convId)?.has(req.toolName)) {
+      if (run && canAlwaysAllow(req) && alwaysAllow.current.get(run.convId)?.has(req.toolName)) {
         void api.respondApproval(req.requestId, { behavior: 'allow' })
         return
       }
       setApprovals((q) => [...q, req])
-      liveRef.current?.notify('I need your approval on screen.')
+      liveRef.current?.notify(
+        req.questions || req.prompt ? 'I have a question for you on screen.' : 'I need your approval on screen.'
+      )
     })
   }, [])
 
@@ -370,7 +372,7 @@ export function App() {
         alwaysAllow.current.set(convId, set)
         // Release any queued requests this rule now covers.
         return rest.filter((r) => {
-          const covered = !r.connect && runsByRunId.current.get(r.runId)?.convId === convId && r.toolName === head.toolName
+          const covered = canAlwaysAllow(r) && runsByRunId.current.get(r.runId)?.convId === convId && r.toolName === head.toolName
           if (covered) void api.respondApproval(r.requestId, { behavior: 'allow' })
           return !covered
         })

@@ -73,6 +73,11 @@ export const claudeProvider: Provider = {
             'mcp__jarvis__recent_activity',
             'mcp__jarvis__open_loops',
             'mcp__jarvis__connect_service',
+            // Questions and inputs only reach the user; answering is the approval.
+            'mcp__jarvis__ask_user',
+            'mcp__jarvis__request_input',
+            // Jarvis itself shows the exact command and asks every time, so Claude must not prompt first.
+            'mcp__jarvis__use_secret',
             // Scheduling is what the user asked for, shows up in Automations at once, and never raises access.
             'mcp__jarvis__automation_schedule',
             'mcp__jarvis__automation_list',
@@ -82,6 +87,8 @@ export const claudeProvider: Provider = {
       ...(req.extraAllowedTools ?? [])
     ]
     if (allowed.length) args.push('--allowedTools', ...allowed)
+    // Headless Claude Code can't show its own AskUserQuestion; questions go through Jarvis's dialog instead.
+    if (req.mcp?.env.JARVIS_TOOLS?.split(',').includes('ask')) args.push('--disallowedTools', 'AskUserQuestion')
     // In "Edit files" mode, anything beyond file edits (shell, git, network) asks you in Jarvis.
     // Only when a window can answer (automations run unattended: anything not pre-allowed is denied).
     if (req.mcp && req.autonomy === 'edit' && req.mcp.env.JARVIS_TOOLS?.split(',').includes('approve'))

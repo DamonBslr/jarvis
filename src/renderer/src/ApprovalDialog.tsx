@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ApprovalDecision, ApprovalRequest } from '@shared/types'
+import { QuestionDialog } from './QuestionDialog'
+import { InputDialog, SecretUseDialog } from './InputDialog'
 
 function describe(toolName: string, input: any): { title: string; detail?: string } {
   const name = toolName.replace(/^mcp__jarvis__/, 'jarvis.').replace(/^mcp__/, '')
@@ -90,12 +92,18 @@ function ConnectDialog({
   )
 }
 
+/** Only plain tool-call approvals can be "always allowed"; connects, questions, inputs and secret uses are asked every time. */
+export const canAlwaysAllow = (r: ApprovalRequest) => !r.connect && !r.questions && !r.prompt && !r.secretUse
+
 export function ApprovalDialog(props: {
   request: ApprovalRequest
   queued: number
   chatTitle?: string
   onDecide: (decision: ApprovalDecision, always?: boolean) => void
 }) {
+  if (props.request.questions) return <QuestionDialog {...props} />
+  if (props.request.prompt) return <InputDialog {...props} />
+  if (props.request.secretUse) return <SecretUseDialog {...props} />
   return props.request.connect ? <ConnectDialog {...props} /> : <ToolApproval {...props} />
 }
 

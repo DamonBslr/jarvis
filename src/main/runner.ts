@@ -11,6 +11,7 @@ import * as store from './store'
 import { buildContext } from './memory/context'
 import { learnFromTurn } from './memory/learn'
 import { bridgeLaunch, respondApproval } from './mcp/server'
+import { forgetRunSecrets } from './mcp/runSecrets'
 import { collectTools } from './tools'
 import { languageInstruction, languageOf } from '@shared/language'
 import { VOICE_REPLY_STYLE } from '@shared/chat'
@@ -112,14 +113,15 @@ async function prepare(req: RunRequest, send: (ev: AgentEvent) => void, owner: W
       .join('\n\n')
   }
 
-  // Jarvis tools for the agent: memory + Linear always, approval popups for Claude when someone can answer.
-  // Automation tools only in chats someone is in: an unattended run never schedules more runs.
+  // Jarvis tools for the agent: memory + Linear always; questions (ask_user) and, for Claude, approval popups
+  // only when someone can answer. Automation tools only in chats someone is in: an unattended run never schedules more runs.
   if (req.provider !== 'ollama') {
     const groups = [
       'memory',
       'knowledge',
       'linear',
       'connections',
+      ...(owner ? ['ask'] : []),
       ...(owner && req.convId ? ['automations'] : []),
       ...(req.provider === 'claude' && owner ? ['approve'] : [])
     ]
@@ -187,6 +189,7 @@ export async function startRun(req: RunRequest, sink: RunSink, owner: WebContent
         respondApproval(reqId, { behavior: 'deny', message: 'Run ended' })
       }
     }
+    forgetRunSecrets(req.runId)
     sink.finished?.(answer, failed)
     if (failed || !req.convId || !req.msgId) return
     learnFromTurn({ convId: req.convId, msgId: req.msgId, prompt: req.prompt, answer }, settings, childEnv(env, 'claude', settings))

@@ -463,6 +463,20 @@ const api: JarvisApi = {
     status: ok<WebhookRelayStatus>({ url: settings.webhookRelayUrl, hasSecret: true, state: 'connected', connectedAt: now - 2 * hour, hooks: 1, lastDeliveryAt: now - 6 * min }),
     setRelaySecret: noop,
     reconnect: noop,
+    test: async () => ({
+      ok: true,
+      at: now,
+      steps: [
+        { label: 'Relay URL and secret are set', ok: true, detail: 'https://relay.example.com' },
+        { label: 'Relay answers', ok: true, detail: 'HTTPS certificate accepted' },
+        { label: 'Relay accepts the secret', ok: true, detail: '1 hook registered, 0 queued' },
+        { label: 'Jarvis is connected', ok: true },
+        { label: 'Test hook registered', ok: true },
+        { label: 'Public URL accepts a request', ok: true },
+        { label: 'Request came back to Jarvis', ok: true, detail: 'Round trip 184 ms' },
+        { label: 'Wrong token is turned away', ok: true }
+      ]
+    }),
     onStatus: on('webhookStatus')
   },
   connections: {
@@ -518,6 +532,63 @@ const approvals: Record<string, ApprovalRequest> = {
     toolName: 'mcp__jarvis__connect',
     input: { reason: 'To look up the failing deploy logs for #482' },
     connect: { name: 'Vercel', url: 'https://mcp.vercel.com', kind: 'token', action: 'Jarvis stores the key encrypted and agents use it through the vault.', secretLabel: 'Vercel access token' }
+  },
+  question: {
+    requestId: 'a3',
+    runId: 'none',
+    toolName: 'ask_user',
+    input: {},
+    questions: [
+      {
+        question: 'How should the checkout retry handle a second failed payment?',
+        header: 'Retry',
+        options: [
+          { label: 'Show an error (Recommended)', description: 'Stop after one retry and let the customer try another card.' },
+          { label: 'Retry with backoff', description: 'Up to 3 attempts, 2s apart, before showing the error.' },
+          { label: 'Queue for later', description: 'Save the order as pending and email the customer.' }
+        ]
+      }
+    ]
+  },
+  questions: {
+    requestId: 'a4',
+    runId: 'none',
+    toolName: 'ask_user',
+    input: {},
+    questions: [
+      {
+        question: 'Which environments should get the fix first?',
+        header: 'Rollout',
+        multiSelect: true,
+        options: [{ label: 'Staging' }, { label: 'Preview deploys' }, { label: 'Production' }]
+      },
+      {
+        question: 'Open the PR as a draft?',
+        header: 'PR',
+        options: [{ label: 'Draft (Recommended)', description: 'CI runs, reviewers are not pinged yet.' }, { label: 'Ready for review' }]
+      }
+    ]
+  },
+  number: {
+    requestId: 'a5',
+    runId: 'none',
+    toolName: 'request_input',
+    input: {},
+    prompt: { kind: 'number', label: 'Port for the local dev server', reason: '3000 is taken by another app. I will put it in .env.local.', placeholder: '3001', min: 1024, max: 65535, integer: true }
+  },
+  secret: {
+    requestId: 'a6',
+    runId: 'none',
+    toolName: 'request_input',
+    input: {},
+    prompt: { kind: 'secret', label: 'npm access token', reason: 'To publish @acme/checkout-sdk 2.4.0, I need to log in to the npm registry.' }
+  },
+  secretUse: {
+    requestId: 'a7',
+    runId: 'none',
+    toolName: 'use_secret',
+    input: {},
+    secretUse: { label: 'npm access token', command: 'npm config set //registry.npmjs.org/:_authToken "$JARVIS_SECRET" && npm whoami', cwd: '~/code/acme-checkout', stdin: false }
   }
 }
 

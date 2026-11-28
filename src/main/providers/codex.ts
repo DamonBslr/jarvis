@@ -36,7 +36,10 @@ export const codexProvider: Provider = {
         '-c',
         `mcp_servers.jarvis.args=${JSON.stringify(req.mcp.args)}`,
         '-c',
-        `mcp_servers.jarvis.env={${env}}`
+        `mcp_servers.jarvis.env={${env}}`,
+        // Popups (ask_user, connect_service, approvals) wait up to 10 minutes for the user; Codex's default is 60s.
+        '-c',
+        'mcp_servers.jarvis.tool_timeout_sec=660'
       )
     }
     for (const [name, spec] of Object.entries(req.extraMcp ?? {})) {
