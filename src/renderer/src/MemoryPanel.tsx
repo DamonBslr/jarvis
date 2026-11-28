@@ -67,7 +67,7 @@ function MemoryRow({ m, onChange }: { m: Memory; onChange: () => void }) {
   )
 }
 
-export function MemoryPanel({ onClose }: { onClose: () => void }) {
+export function MemoryPanel({ onClose, onInterview }: { onClose: () => void; onInterview?: () => void }) {
   const [tab, setTab] = useState<Tab>('memories')
   const [query, setQuery] = useState('')
   const [memories, setMemories] = useState<Memory[]>([])
@@ -107,6 +107,11 @@ export function MemoryPanel({ onClose }: { onClose: () => void }) {
       <div className="panel memory-panel" onClick={(e) => e.stopPropagation()}>
         <div className="panel-head">
           <h2>Memory</h2>
+          {tab === 'memories' && !adding && onInterview && (
+            <button className="ghost" onClick={onInterview} title="Jarvis asks you about yourself, your work and your tools, and remembers the answers">
+              Interview me
+            </button>
+          )}
           {tab === 'memories' && !adding && (
             <button className="primary" onClick={() => setAdding(true)}>
               Add memory
@@ -156,7 +161,7 @@ export function MemoryPanel({ onClose }: { onClose: () => void }) {
             <div className="mem-list">
               {memories.length === 0 && (
                 <div className="mem-empty">
-                  {query ? 'No matches.' : 'Nothing yet. Tell Jarvis about yourself, or just work — it learns as you go.'}
+                  {query ? 'No matches.' : 'Nothing yet. Click “Interview me” and Jarvis asks, or just work: it learns as you go.'}
                 </div>
               )}
               {memories.map((m) => (

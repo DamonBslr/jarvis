@@ -66,6 +66,8 @@ export interface Mode {
   description: string
   systemPrompt: string
   defaultProvider?: ProviderId
+  /** Only ever chosen on purpose: Auto never routes a message here. */
+  manual?: boolean
 }
 
 export type MemoryType = 'profile' | 'preference' | 'project' | 'workflow' | 'person' | 'fact'
@@ -139,6 +141,8 @@ export interface ChatMessage {
   learned?: LearnedEvent['added']
   /** User turn sent by an automation rather than typed. */
   automation?: { id: string; name: string }
+  /** User turn Jarvis wrote itself to start a chat (e.g. the get-to-know-you interview); shown as a quiet line. */
+  kickoff?: string
 }
 
 export interface LinearState {
@@ -193,23 +197,48 @@ export interface PullRequest {
   checks?: 'passing' | 'failing' | 'pending'
 }
 
+/** One way to connect a service, offered up front in the connect card. */
+export interface ConnectOption {
+  id: string
+  kind: ConnectionKind
+  /** e.g. "Sign in with Figma", "Personal access token". */
+  label: string
+  /** What happens after the user confirms. */
+  action: string
+  /** The endpoint or site this option talks to. */
+  url: string
+  /** The user enters a key in the card. It goes to the vault, never to the agent. */
+  secret?: {
+    label: string
+    placeholder?: string
+    /** Page where the user creates the key (https), opened with a button. */
+    createUrl?: string
+    /** How to get the key, shortest path. */
+    steps?: string[]
+  }
+}
+
 export interface ApprovalRequest {
   requestId: string
   runId: string
   toolName: string
   input: unknown
-  /** Set when the agent asks to connect a new service; the dialog shows a connect prompt instead of a tool call. */
+  /** Set when the agent asks to connect a new service; a connect card is shown instead of a tool call. */
   connect?: {
     name: string
-    url: string
-    kind: ConnectionKind
-    /** e.g. "Sign in on auth.example.com" — what happens after Allow. */
-    action: string
-    /** Ask the user for an API key/token in the dialog. It goes to the vault, never to the agent. */
-    secretLabel?: string
+    /** What agents can do once connected. */
+    what?: string
+    /** Why this is asked (again), e.g. after a sign-in that did not work. */
+    note?: string
+    /** At least one, preferred first. */
+    options: ConnectOption[]
+    /** Suggested access level; omitted where there is nothing to choose (website logins). */
+    policy?: ConnectionPolicy
   }
-  /** Set when the agent asks the user a question (ask_user); the dialog shows choices instead of a tool call. */
+  /** Set when the agent asks the user a question (ask_user); a form with choices is shown instead of a tool call. */
   questions?: AskQuestion[]
+  /** ask_user: optional short heading for the form, e.g. "Your work". */
+  questionsTitle?: string
   /** Set when the agent asks for one value (request_input). A secret's value stays in the main process. */
   prompt?: InputPrompt
   /** Set when the agent wants to run a command with a secret (use_secret). Always asked, never "always allowed". */
@@ -232,34 +261,48 @@ export interface InputPrompt {
   integer?: boolean
 }
 
-/** One multiple-choice question from the agent. The user can always type their own answer instead. */
+/**
+ * One question from the agent. With options it is multiple choice; the user can always type their own answer
+ * instead. Without options it is an open question, answered in the text field.
+ */
 export interface AskQuestion {
   question: string
   /** Short chip label, e.g. "Auth method". */
   header?: string
   options: { label: string; description?: string }[]
   multiSelect?: boolean
+  /** Hint inside the text field. */
+  placeholder?: string
 }
 
 export type ApprovalDecision =
   | {
       behavior: 'allow'
       secret?: string
+      /** connect: the chosen ConnectOption id and access level. */
+      option?: string
+      policy?: ConnectionPolicy
       /** ask_user: one answer per question, in order (labels joined with ", " for multi-select, or the user's own text). */
       answers?: string[]
       /** request_input: what the user entered. For a secret it goes to the main process only, never to the agent. */
       value?: string
     }
-  | { behavior: 'deny'; message?: string }
+  | {
+      behavior: 'deny'
+      message?: string
+      /** connect: the user does not want to be offered this service again. */
+      never?: boolean
+    }
 
 /**
  * A service Jarvis's agents can use with the user's access.
  *  - oauth:   remote MCP server behind OAuth 2.1 (Jarvis registers itself, you sign in once, tokens refresh)
  *  - token:   remote MCP server behind an API key / bearer token you paste once
  *  - open:    remote MCP server without auth
+ *  - api:     a REST/HTTP API behind a key you paste once; agents call it through Jarvis (api_request), which adds the key
  *  - browser: a website you logged into once in Jarvis's browser profile (for sites without an API)
  */
-export type ConnectionKind = 'oauth' | 'token' | 'open' | 'browser'
+export type ConnectionKind = 'oauth' | 'token' | 'open' | 'api' | 'browser'
 
 /** What agents may do: only read-only tools, writes ask you each time, or writes run on their own. */
 export type ConnectionPolicy = 'read' | 'ask' | 'auto'
@@ -269,13 +312,19 @@ export interface Connection {
   id: string
   name: string
   kind: ConnectionKind
-  /** MCP endpoint, or the site for browser logins. */
+  /** MCP endpoint, the API's base URL, or the site for browser logins. */
   url: string
   policy: ConnectionPolicy
-  /** token kind: header carrying the key (default Authorization, sent as "Bearer <key>"). */
+  /** token / api kind: header carrying the key (default Authorization, sent as "Bearer <key>"). */
   header?: string
   /** What it is / when to use it; shown to agents. */
   notes?: string
+  /** Id in the built-in service catalog, when it was connected by name (e.g. "figma"). */
+  service?: string
+  /** api kind: where the API is documented (agents read it to find endpoints). */
+  docs?: string
+  /** api kind: a GET path that answers 2xx with a valid key, used to check the key (e.g. /v1/me). */
+  test?: string
   createdAt: number
   lastUsedAt?: number
 }
@@ -309,6 +358,9 @@ export interface NewConnection {
   token?: string
   header?: string
   notes?: string
+  service?: string
+  docs?: string
+  test?: string
 }
 
 export interface ConnectionProbe {

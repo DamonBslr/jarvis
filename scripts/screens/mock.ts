@@ -1,5 +1,5 @@
 // Fake preload API so the renderer runs in a plain browser for design screenshots (scripts/screens/shoot.mts).
-// Scene is picked with ?scene=… : home | chat | onboarding (default chat).
+// Scene is picked with ?scene=… : home | chat | onboarding | intro (default chat).
 import type {
   ApprovalRequest,
   ConnectionStatus,
@@ -198,7 +198,48 @@ const fresh: Conversation = {
   updatedAt: now
 }
 
-const conversations = scene === 'home' ? [fresh, chat, ...others] : [chat, ...others]
+// The get-to-know-you interview: a turn Jarvis started itself, one form answered, the next one open.
+const intro: Conversation = {
+  id: 'c0',
+  title: 'Getting to know you',
+  provider: 'claude',
+  modeId: 'intro',
+  cwd: '/Users/sam',
+  autonomy: 'edit',
+  sessions: {},
+  updatedAt: now,
+  messages: [
+    { id: 'i1', role: 'user', createdAt: now - 2 * min, kickoff: 'Jarvis is getting to know you', parts: [{ type: 'text', text: 'Get to know me: start the interview now.' }] },
+    {
+      id: 'i2',
+      role: 'assistant',
+      provider: 'claude',
+      createdAt: now - 2 * min,
+      parts: [
+        { type: 'text', text: 'Hi Sam. I can see you live in **atlas** and **helix** lately, so let’s start with the part I can’t see.' },
+        {
+          type: 'tool',
+          id: 't1',
+          name: 'mcp__jarvis__ask_user',
+          input: JSON.stringify({ questions: [{ question: 'What do you do?' }, { question: 'Who is it for?' }] }),
+          output: 'Q: What do you do?\nA: Product engineer, a bit of design\n\nQ: Who is it for?\nA: Own studio, two clients',
+          done: true
+        },
+        tool('t2', 'mcp__jarvis__remember', { type: 'profile', content: 'User is a product engineer running their own studio with two clients.' }, 'Saved memory #12'),
+        { type: 'text', text: 'A studio of your own, nice. Which tools does the work run through?' },
+        {
+          type: 'tool',
+          id: 't3',
+          name: 'mcp__jarvis__ask_user',
+          input: JSON.stringify({ questions: [{ question: 'Which tools do you use most?' }, { question: 'Where do tickets live?' }] }),
+          done: false
+        }
+      ]
+    }
+  ]
+}
+
+const conversations = scene === 'home' ? [fresh, chat, ...others] : scene === 'intro' ? [intro, chat, ...others] : [chat, ...others]
 
 const projects: Project[] = [
   { id: 'atlas', name: 'atlas', path: '/Users/sam/code/atlas', github: 'sam/atlas', focus: true, createdAt: now - 30 * day, lastActivityAt: now - 2 * min, briefAt: now - 3 * hour, brief: '## Where it stands\nCheckout v2 is feature-complete; the last blocker is the **flaky e2e suite** (ATL-214, PR #482 open).\n\n## Waiting on you\n- Review **#479** from Priya (payment retries)\n- Decide on the Stripe webhook retry window\n\n## Next\n1. Merge #482 once CI is green\n2. Cut release 2.4 on Thursday' },
@@ -340,7 +381,9 @@ const api: JarvisApi = {
     { id: 'codex', available: true, version: '0.98.0', models: [] },
     { id: 'ollama', available: true, version: '0.12.3', models: ['llama3.2', 'qwen3:8b'] }
   ]),
-  run: noop,
+  run: async (req) => {
+    lastRunId = req.runId
+  },
   cancel: noop,
   onEvent: on('event'),
   onLearned: on('learned'),
@@ -395,6 +438,7 @@ const api: JarvisApi = {
     { id: 'auto', name: 'Auto', description: 'Jarvis picks the mode and engine for the first message.', systemPrompt: '' },
     { id: 'general', name: 'Jarvis', description: 'General assistant. Answers, researches, runs tasks in the workspace.', systemPrompt: '' },
     { id: 'code', name: 'Code · Git · Linear', description: 'Engineering ops.', systemPrompt: '', defaultProvider: 'claude' },
+    { id: 'intro', name: 'Get to know me', description: 'Jarvis interviews you and connects your tools.', systemPrompt: '', manual: true },
     { id: 'local', name: 'Local quick', description: 'Private, offline, fast.', systemPrompt: '', defaultProvider: 'ollama' }
   ]),
   memory: {
@@ -410,7 +454,8 @@ const api: JarvisApi = {
     removeSource: noop,
     reindex: noop,
     status: ok({
-      memories: memories.length,
+      // ?thin=1: Jarvis knows little yet, so home offers the interview.
+      memories: params.has('thin') ? 2 : memories.length,
       chunks: 1890,
       jev: { online: true, url: 'http://127.0.0.1:8765', model: 'jev-mini' },
       embeddings: { online: true, model: 'nomic-embed-text' },
@@ -519,6 +564,8 @@ const api: JarvisApi = {
   }
 }
 
+let lastRunId = 'none'
+
 const approvals: Record<string, ApprovalRequest> = {
   tool: {
     requestId: 'a1',
@@ -531,7 +578,78 @@ const approvals: Record<string, ApprovalRequest> = {
     runId: 'none',
     toolName: 'mcp__jarvis__connect',
     input: { reason: 'To look up the failing deploy logs for #482' },
-    connect: { name: 'Vercel', url: 'https://mcp.vercel.com', kind: 'token', action: 'Jarvis stores the key encrypted and agents use it through the vault.', secretLabel: 'Vercel access token' }
+    connect: {
+      name: 'Vercel',
+      what: 'Projects, deployments, build and runtime logs, domains.',
+      policy: 'ask',
+      options: [
+        {
+          id: 'mcp0',
+          kind: 'oauth',
+          label: 'Sign in with Vercel',
+          url: 'https://mcp.vercel.com',
+          action: 'Your browser opens vercel.com; sign in and approve "Jarvis". Nothing to copy: the access is kept in the macOS keychain and renews itself.'
+        },
+        {
+          id: 'api1',
+          kind: 'api',
+          label: 'Access token',
+          url: 'https://api.vercel.com',
+          action: 'I call the Vercel API with this key. It is stored encrypted in the macOS keychain; the agent never sees it.',
+          secret: {
+            label: 'Access token',
+            createUrl: 'https://vercel.com/account/settings/tokens',
+            steps: ['Open Account Settings → Tokens on Vercel.', 'Create a token (pick the team scope you want me to see) and copy it.']
+          }
+        }
+      ]
+    }
+  },
+  figma: {
+    requestId: 'a9',
+    runId: 'none',
+    toolName: 'mcp__jarvis__connect_service',
+    input: { reason: 'So I can read the checkout redesign instead of asking you to describe it.' },
+    connect: {
+      name: 'Figma',
+      what: 'Read your design files, frames, components and variables, and turn designs into code.',
+      note: 'Sign in with Figma did not work: client registration failed: HTTP 403',
+      policy: 'ask',
+      options: [
+        {
+          id: 'api1',
+          kind: 'api',
+          label: 'Personal access token',
+          url: 'https://api.figma.com',
+          action: 'I call the Figma API with this key. It is stored encrypted in the macOS keychain; the agent never sees it.',
+          secret: {
+            label: 'Personal access token',
+            placeholder: 'figd_…',
+            createUrl: 'https://help.figma.com/hc/en-us/articles/8085703771159-Manage-personal-access-tokens',
+            steps: [
+              'In Figma, open Settings → Security.',
+              'Under "Personal access tokens", choose "Generate new token".',
+              'Give it read access to file content (and anything else you want me to see), then copy it.'
+            ]
+          }
+        }
+      ]
+    }
+  },
+  interview: {
+    requestId: 'a8',
+    runId: 'none',
+    toolName: 'ask_user',
+    input: {},
+    questionsTitle: 'Your tools',
+    questions: [
+      {
+        question: 'Which tools do you use most?',
+        multiSelect: true,
+        options: [{ label: 'Figma' }, { label: 'Linear' }, { label: 'Notion' }, { label: 'Slack' }, { label: 'Vercel' }, { label: 'Stripe' }]
+      },
+      { question: 'Who do you work with most?', options: [], placeholder: 'Names and roles, if you like' }
+    ]
   },
   question: {
     requestId: 'a3',
@@ -594,4 +712,8 @@ const approvals: Record<string, ApprovalRequest> = {
 
 ;(window as any).jarvis = api
 ;(window as any).jarvisFocus = () => {}
-;(window as any).__mock = { emit, approve: (k: string) => emit('approval', approvals[k]) }
+;(window as any).__mock = {
+  emit,
+  // docked: as if asked by the run of the chat on screen (send a message first), so the card sits in the composer.
+  approve: (k: string, docked = false) => emit('approval', { ...approvals[k], ...(docked ? { runId: lastRunId } : {}) })
+}

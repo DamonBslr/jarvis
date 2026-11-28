@@ -156,7 +156,7 @@ function registerIpc() {
     const [statuses, settings] = await Promise.all([providerStatuses(), store.getSettings()])
     return route(
       prompt,
-      MODES.filter((m) => m.id !== 'auto'),
+      MODES.filter((m) => m.id !== 'auto' && !m.manual),
       statuses,
       fallback,
       settings
@@ -506,6 +506,10 @@ app.whenReady().then(async () => {
     settings: () => store.getSettings(),
     requestApproval,
     automationTool: (name, args, runId) => automations.agentTool(name, args, runRequest(runId)),
+    enableSource: async (id) => {
+      broadcast('jarvis:settings-changed', await knowledge.setSource(id, true))
+      void knowledge.sync({ only: id, briefs: false })
+    },
     runCwd: (runId) => runRequest(runId)?.cwd
   })
   connections.onConnectionsChanged(() => broadcast('jarvis:connections-changed'))

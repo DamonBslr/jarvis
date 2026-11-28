@@ -58,7 +58,8 @@ export const claudeProvider: Provider = {
     const servers = { ...(req.mcp ? { jarvis: req.mcp } : {}), ...(req.extraMcp ?? {}) }
     if (Object.keys(servers).length) args.push('--mcp-config', JSON.stringify({ mcpServers: servers }))
     // Read-only tools never need a prompt; Linear writes and anything with side effects still ask in "Edit files" mode.
-    // connect_service shows its own Jarvis popup (with sign-in / key entry), so Claude must not prompt first.
+    // connect_service and ask_user show their own Jarvis cards (sign-in / key entry, question forms), so Claude must
+    // not prompt first. api_request is checked against the connection's policy in the main process.
     const allowed = [
       ...(req.mcp
         ? [
@@ -78,6 +79,8 @@ export const claudeProvider: Provider = {
             'mcp__jarvis__request_input',
             // Jarvis itself shows the exact command and asks every time, so Claude must not prompt first.
             'mcp__jarvis__use_secret',
+            // Checked against the connection's policy in the main process.
+            'mcp__jarvis__api_request',
             // Scheduling is what the user asked for, shows up in Automations at once, and never raises access.
             'mcp__jarvis__automation_schedule',
             'mcp__jarvis__automation_list',

@@ -37,6 +37,7 @@ const click = (text: string) => async (p: Page) => {
 }
 const scenes: Scene[] = [
   { name: '01-home', url: '?scene=home' },
+  { name: '01b-home-thin-profile', url: '?scene=home&thin=1' },
   { name: '02-chat', url: '?scene=chat' },
   { name: '03-chat-linear', url: '?scene=chat', prep: click('Linear') },
   { name: '04-approval', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('tool')) },
@@ -63,6 +64,30 @@ const scenes: Scene[] = [
     }
   },
   { name: '05f-secret-use', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('secretUse')) },
+  // Cards from the chat on screen sit where the composer is: a message starts a run, then the agent "asks".
+  {
+    name: '05g-connect-docked',
+    url: '?scene=chat',
+    prep: async (p) => {
+      await p.locator('.composer textarea').fill('The checkout redesign is in Figma, can you match it?')
+      await p.keyboard.press('Enter')
+      await p.waitForTimeout(200)
+      await p.evaluate(() => (window as any).__mock.approve('figma', true))
+    }
+  },
+  {
+    name: '05h-interview-docked',
+    url: '?scene=intro',
+    prep: async (p) => {
+      await p.locator('.composer textarea').fill('ok')
+      await p.keyboard.press('Enter')
+      await p.waitForTimeout(200)
+      await p.evaluate(() => (window as any).__mock.approve('interview', true))
+      await p.waitForTimeout(150)
+      await p.getByRole('checkbox', { name: /Figma/ }).click()
+      await p.getByRole('checkbox', { name: /Notion/ }).click()
+    }
+  },
   { name: '06-projects', url: '?scene=chat', prep: click('Projects') },
   { name: '07-memory', url: '?scene=chat', prep: click('Memory') },
   { name: '08-automations', url: '?scene=chat', prep: click('Automations') },
@@ -150,7 +175,8 @@ const scenes: Scene[] = [
     }
   },
   { name: '11-onboarding', url: '?scene=onboarding' },
-  { name: '12-quickbar', url: '?scene=chat#quick', size: { width: 808, height: 168 } }
+  { name: '12-quickbar', url: '?scene=chat#quick', size: { width: 808, height: 168 } },
+  { name: '12b-quickbar-ask', url: '?scene=chat#quick', size: { width: 808, height: 520 }, prep: (p) => p.evaluate(() => (window as any).__mock.approve('interview')) }
 ]
 
 // The real window is frameless with macOS traffic lights inset top-left; draw them so the chrome reads as it does in the app.

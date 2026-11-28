@@ -6,12 +6,13 @@ import { spawn, execFileSync } from 'node:child_process'
 import { copyFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { esbuildBin } from './lib/esbuild.mts'
 
 if (!process.versions.electron) {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-auto-e2e-'))
   const root = resolve(import.meta.dirname, '..')
   execFileSync(
-    join(root, 'node_modules/.bin/esbuild'),
+    esbuildBin(root),
     [import.meta.filename, '--bundle', '--platform=node', '--format=cjs', '--external:electron', `--outfile=${join(dir, 'main.js')}`, `--alias:@shared=${join(root, 'src/shared')}`, '--log-level=warning'],
     { stdio: 'inherit' }
   )

@@ -337,7 +337,7 @@ export function QuickBar() {
           : 'Ask Jarvis anything…'
 
   return (
-    <div className="quick-root" ref={rootRef}>
+    <div className={`quick-root ${approvals[0]?.questions || approvals[0]?.connect ? 'has-card' : ''}`} ref={rootRef}>
       <div className={`quick ${showAnswer || voiceError ? 'open' : ''}`}>
         <div className="quick-row drag">
           <span
@@ -415,7 +415,7 @@ export function QuickBar() {
       </div>
 
       {approvals[0] && (
-        <ApprovalDialog request={approvals[0]} queued={approvals.length - 1} chatTitle={conv?.title} onDecide={decideApproval} />
+        <ApprovalDialog key={approvals[0].requestId} request={approvals[0]} queued={approvals.length - 1} chatTitle={conv?.title} onDecide={decideApproval} />
       )}
     </div>
   )

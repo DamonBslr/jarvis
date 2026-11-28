@@ -211,6 +211,21 @@ export function FolderList() {
 
 const MAX_FOCUS = 7
 
+/** The projects to go deep on when nobody chose: what is already in focus, else the most active (one per GitHub repo). */
+export function pickFocus(list: ProjectCandidate[]): string[] {
+  const focused = list.filter((c) => c.focus).map((c) => c.path)
+  if (focused.length) return focused
+  const seen = new Set<string>()
+  const top: string[] = []
+  for (const c of list) {
+    if (top.length >= 5 || c.score < 10) break
+    if (c.github && seen.has(c.github)) continue
+    if (c.github) seen.add(c.github)
+    top.push(c.path)
+  }
+  return top
+}
+
 /** Pick the handful of projects that matter now. Preselects the most active ones (one per GitHub repo). */
 export function FocusPicker({
   settings,
@@ -235,20 +250,7 @@ export function FocusPicker({
       setCands(list)
       // Discovery may have guessed the code folders on first run.
       void api.getSettings().then((s) => setRoots(s.codeRoots))
-      setPicked((prev) => {
-        if (prev.size) return prev
-        const focused = list.filter((c) => c.focus).map((c) => c.path)
-        if (focused.length) return new Set(focused)
-        const seen = new Set<string>()
-        const top: string[] = []
-        for (const c of list) {
-          if (top.length >= 5 || c.score < 10) break
-          if (c.github && seen.has(c.github)) continue
-          if (c.github) seen.add(c.github)
-          top.push(c.path)
-        }
-        return new Set(top)
-      })
+      setPicked((prev) => (prev.size ? prev : new Set(pickFocus(list))))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setCands([])
