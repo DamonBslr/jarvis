@@ -1,7 +1,7 @@
 {
   "name": "jarvis",
   "productName": "Jarvis",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Local Jarvis-style desktop agent driving Claude Code, Codex CLI and Ollama",
   "author": "DamonBslr",
   "license": "MIT",
