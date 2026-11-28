@@ -134,6 +134,7 @@ export function QuickBar() {
       }),
     []
   )
+  useEffect(() => api.onApprovalClosed((id) => setApprovals((q) => q.filter((r) => r.requestId !== id))), [])
   useEffect(() => {
     void api.quick.pin(approvals.length > 0 || voiceState !== 'idle')
   }, [approvals.length, voiceState])

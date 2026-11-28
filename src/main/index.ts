@@ -28,9 +28,11 @@ import {
   onActiveRunsChanged,
   providerStatuses,
   requestApproval,
+  onApprovals,
   runRequest,
   startRun
 } from './runner'
+import * as remote from './remote'
 import {
   broadcast,
   createMain,
@@ -124,9 +126,16 @@ function openPanel(panel: PanelId, arg?: string) {
 const automationHooks: automations.AutomationHooks = {
   conversationsChanged: () => broadcast('jarvis:conversations-changed'),
   openConversation,
-  // Every window gets the stream; each one shows only runs for chats it knows.
-  event: (runId, ev) => broadcast('jarvis:event', runId, ev),
-  run: (ev) => broadcast('jarvis:automation-run', ev)
+  // Every window gets the stream; each one shows only runs for chats it knows. Phones get it too.
+  event: (runId, ev) => {
+    broadcast('jarvis:event', runId, ev)
+    remote.runEvent(runId, ev)
+  },
+  run: (ev) => {
+    broadcast('jarvis:automation-run', ev)
+    if (ev.phase === 'start') remote.runStarted({ runId: ev.runId, convId: ev.conv.id, msgId: ev.msgId, provider: ev.provider, origin: 'automation' })
+    else remote.runEnded(ev.runId)
+  }
 }
 
 // ---- IPC ------------------------------------------------------------------
@@ -136,8 +145,12 @@ function registerIpc() {
 
   ipcMain.handle('run', async (e, req: RunRequest) => {
     const sender = e.sender
+    // Paired phones follow runs started here too.
+    const mirrored = !!(req.convId && req.msgId)
+    if (mirrored) remote.runStarted({ runId: req.runId, convId: req.convId!, msgId: req.msgId!, provider: req.provider, origin: 'mac' })
     const send = (ev: AgentEvent) => {
       if (!sender.isDestroyed()) sender.send('jarvis:event', req.runId, ev)
+      if (mirrored) remote.runEvent(req.runId, ev)
     }
     await startRun(
       req,
@@ -145,7 +158,8 @@ function registerIpc() {
         emit: send,
         learned: (ev) => {
           if (!sender.isDestroyed()) sender.send('jarvis:learned', ev)
-        }
+        },
+        finished: () => remote.runEnded(req.runId)
       },
       sender
     )
@@ -281,10 +295,12 @@ function registerIpc() {
   ipcMain.handle('saveConversation', async (e, c) => {
     await store.saveConversation(c)
     othersChanged(e.sender)
+    remote.chatsChanged()
   })
   ipcMain.handle('deleteConversation', async (e, id: string) => {
     await store.deleteConversation(id)
     othersChanged(e.sender)
+    remote.chatsChanged()
   })
   ipcMain.handle('getSettings', () => store.getSettings())
   ipcMain.handle('saveSettings', async (_e, s: Settings) => {
@@ -298,6 +314,7 @@ function registerIpc() {
     await store.saveSettings(s)
     if (before.webhookRelayUrl !== s.webhookRelayUrl) {
       webhooks.restart()
+      void remote.relayChanged()
       broadcast('jarvis:automations-changed') // webhook URLs changed
     }
     // Turning T3 tools off revokes Jarvis's T3 session instead of leaving a 30-day token around.
@@ -362,9 +379,10 @@ function registerIpc() {
 
   // Webhook relay (Settings → Tools)
   ipcMain.handle('webhooks:status', () => webhooks.relayStatus())
-  ipcMain.handle('webhooks:setRelaySecret', (_e, secret: string | null) =>
-    webhooks.setRelaySecret(typeof secret === 'string' ? secret : null)
-  )
+  ipcMain.handle('webhooks:setRelaySecret', async (_e, secret: string | null) => {
+    await webhooks.setRelaySecret(typeof secret === 'string' ? secret : null)
+    void remote.relayChanged()
+  })
   ipcMain.handle('webhooks:reconnect', () => webhooks.reconnect())
   ipcMain.handle('webhooks:test', () => webhooks.testRelay())
 
@@ -434,6 +452,12 @@ function registerIpc() {
     broadcast('jarvis:knowledge-changed')
   })
   ipcMain.handle('knowledge:markSeen', () => knowledge.markSeen())
+
+  // Jarvis Remote (Settings → Phone)
+  ipcMain.handle('remote:status', () => remote.remoteStatus())
+  ipcMain.handle('remote:setEnabled', (_e, on: boolean) => remote.setRemoteEnabled(!!on))
+  ipcMain.handle('remote:pair', () => remote.pair())
+  ipcMain.handle('remote:revoke', (_e, id: string) => remote.revokeDevice(String(id)))
 
   // Updates
   ipcMain.handle('updates:state', () => updateState())
@@ -518,6 +542,15 @@ app.whenReady().then(async () => {
     changed: () => broadcast('jarvis:knowledge-changed')
   })
   registerIpc()
+  // An approval answered anywhere (window, phone, run ended) closes it everywhere.
+  onApprovals({ opened: () => {}, closed: (requestId) => broadcast('jarvis:approval-closed', requestId) })
+  void remote.startRemote({
+    conversationsChanged: () => broadcast('jarvis:conversations-changed'),
+    runStart: (ev) => broadcast('jarvis:remote-run', { phase: 'start', ...ev }),
+    runEnd: (runId, convId) => broadcast('jarvis:remote-run', { phase: 'end', runId, convId }),
+    event: (runId, ev) => broadcast('jarvis:event', runId, ev),
+    status: (s) => broadcast('jarvis:remote-status', s)
+  })
 
   const settings = await store.getSettings()
   setDockVisible(!settings.menuBarOnly)

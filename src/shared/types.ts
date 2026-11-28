@@ -1,4 +1,5 @@
 // Types shared by main, preload and renderer.
+import type { RemotePairing, RemoteStatus } from './remote'
 
 export type ProviderId = 'claude' | 'codex' | 'ollama'
 
@@ -765,6 +766,11 @@ export type AutomationRunEvent =
   | { phase: 'start'; automationId: string; runId: string; msgId: string; provider: ProviderId; conv: Conversation }
   | { phase: 'end'; automationId: string; runId: string; convId: string }
 
+/** A run a paired phone started in a chat. */
+export type RemoteRunEvent =
+  | { phase: 'start'; runId: string; msgId: string; provider: ProviderId; conv: Conversation }
+  | { phase: 'end'; runId: string; convId: string }
+
 export interface JarvisApi {
   providers(): Promise<ProviderStatus[]>
   run(req: RunRequest): Promise<void>
@@ -783,6 +789,17 @@ export interface JarvisApi {
   onLearned(cb: (ev: LearnedEvent) => void): () => void
   route(prompt: string, fallback: ProviderId): Promise<RouteDecision>
   onApproval(cb: (req: ApprovalRequest) => void): () => void
+  /** An approval was answered somewhere else (the phone, a timeout) or its run ended: close it here. */
+  onApprovalClosed(cb: (requestId: string) => void): () => void
+  /** A paired phone started a run (or it ended): show it streaming like an automation run. */
+  onRemoteRun(cb: (ev: RemoteRunEvent) => void): () => void
+  remote: {
+    status(): Promise<RemoteStatus>
+    setEnabled(on: boolean): Promise<void>
+    pair(): Promise<RemotePairing>
+    revoke(id: string): Promise<void>
+    onStatus(cb: (s: RemoteStatus) => void): () => void
+  }
   respondApproval(requestId: string, decision: ApprovalDecision): Promise<void>
   openExternal(url: string): Promise<void>
   git: {

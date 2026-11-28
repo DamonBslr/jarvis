@@ -1,0 +1,409 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		02E3E732E9E6A570B5AE85BA /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D15889E05EC645FDB8E4413 /* Theme.swift */; };
+		0AECC66690DFF3B4883F79D3 /* JSONValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9AB74D8D99F2173C46166A6 /* JSONValue.swift */; };
+		269323CABE83E8230E2B929A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9C934AB757BD0A48908098B0 /* Assets.xcassets */; };
+		69AEF099295EB134CBA3041A /* ChatListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7FC91BD8EE69C47327ABDFC /* ChatListView.swift */; };
+		69CF9B8CBA8762032AB89CC1 /* JarvisRemoteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7309058CEA29181DDFF27688 /* JarvisRemoteApp.swift */; };
+		75842728DE524BDC9966083B /* Protocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = F92B3CC32D7E4C3A40A5688E /* Protocol.swift */; };
+		98652CC3B84D1E00C7431E96 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F8A862A048985EAD6AC21D6 /* AppModel.swift */; };
+		9E8F2E1A4F8FD38C2E7B75EA /* RemoteClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F18CF38610DAE6A4539C4EE /* RemoteClient.swift */; };
+		A5FA0C7D9F2BE7267497F5A3 /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6CA4A2756C8A1E24AF96E62 /* Pairing.swift */; };
+		B660B91EDF2145004AC85EE4 /* ApprovalSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 294EDD399D6C605500B1259C /* ApprovalSheet.swift */; };
+		BA25EA739121B629D0740F12 /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ED5DAF83FB65DF2E07ACFBE /* PairingView.swift */; };
+		D74C47874153E7A92FA40027 /* MarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A87543466A9D2189F7303D /* MarkdownView.swift */; };
+		E8A73C678D3EEF5F8BED747C /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20AA7C885C2F12FAB8BA73B /* ChatView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0253CAA94E81A72F6D428C65 /* JarvisRemote.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = JarvisRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1F8A862A048985EAD6AC21D6 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		294EDD399D6C605500B1259C /* ApprovalSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalSheet.swift; sourceTree = "<group>"; };
+		4D15889E05EC645FDB8E4413 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		5F18CF38610DAE6A4539C4EE /* RemoteClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteClient.swift; sourceTree = "<group>"; };
+		6D9198193F06906DB2AE4567 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		7309058CEA29181DDFF27688 /* JarvisRemoteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JarvisRemoteApp.swift; sourceTree = "<group>"; };
+		99A87543466A9D2189F7303D /* MarkdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownView.swift; sourceTree = "<group>"; };
+		9C934AB757BD0A48908098B0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9ED5DAF83FB65DF2E07ACFBE /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
+		A9AB74D8D99F2173C46166A6 /* JSONValue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONValue.swift; sourceTree = "<group>"; };
+		C6CA4A2756C8A1E24AF96E62 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
+		C7FC91BD8EE69C47327ABDFC /* ChatListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatListView.swift; sourceTree = "<group>"; };
+		E20AA7C885C2F12FAB8BA73B /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
+		F92B3CC32D7E4C3A40A5688E /* Protocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Protocol.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		38C5DF5929FA35E0CF654E9E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0253CAA94E81A72F6D428C65 /* JarvisRemote.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		40FAA63FD9E1D7D4F275D925 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				294EDD399D6C605500B1259C /* ApprovalSheet.swift */,
+				C7FC91BD8EE69C47327ABDFC /* ChatListView.swift */,
+				E20AA7C885C2F12FAB8BA73B /* ChatView.swift */,
+				99A87543466A9D2189F7303D /* MarkdownView.swift */,
+				9ED5DAF83FB65DF2E07ACFBE /* PairingView.swift */,
+				4D15889E05EC645FDB8E4413 /* Theme.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		75ED0E0169BF36E2945DD2FC /* Net */ = {
+			isa = PBXGroup;
+			children = (
+				C6CA4A2756C8A1E24AF96E62 /* Pairing.swift */,
+				5F18CF38610DAE6A4539C4EE /* RemoteClient.swift */,
+			);
+			path = Net;
+			sourceTree = "<group>";
+		};
+		89379572A2F64BFB4840816C /* Model */ = {
+			isa = PBXGroup;
+			children = (
+				A9AB74D8D99F2173C46166A6 /* JSONValue.swift */,
+				F92B3CC32D7E4C3A40A5688E /* Protocol.swift */,
+			);
+			path = Model;
+			sourceTree = "<group>";
+		};
+		9857AAA6251C7B5B500C7782 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				1F8A862A048985EAD6AC21D6 /* AppModel.swift */,
+				7309058CEA29181DDFF27688 /* JarvisRemoteApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		D82B244CF8406A95489EAE7A = {
+			isa = PBXGroup;
+			children = (
+				EC0A862B04A9C1E07BD9A966 /* JarvisRemote */,
+				38C5DF5929FA35E0CF654E9E /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		EC0A862B04A9C1E07BD9A966 /* JarvisRemote */ = {
+			isa = PBXGroup;
+			children = (
+				9C934AB757BD0A48908098B0 /* Assets.xcassets */,
+				6D9198193F06906DB2AE4567 /* Info.plist */,
+				9857AAA6251C7B5B500C7782 /* App */,
+				89379572A2F64BFB4840816C /* Model */,
+				75ED0E0169BF36E2945DD2FC /* Net */,
+				40FAA63FD9E1D7D4F275D925 /* Views */,
+			);
+			path = JarvisRemote;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0C20557F3A89437BBF953EFB /* JarvisRemote */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 03D36C684D8457C330B7AD97 /* Build configuration list for PBXNativeTarget "JarvisRemote" */;
+			buildPhases = (
+				606331A5FA4966F97CC9A275 /* Sources */,
+				7638C5C2A9EA5D7C8E4D8914 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = JarvisRemote;
+			packageProductDependencies = (
+			);
+			productName = JarvisRemote;
+			productReference = 0253CAA94E81A72F6D428C65 /* JarvisRemote.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		006049AFB69E25185A054761 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					0C20557F3A89437BBF953EFB = {
+						DevelopmentTeam = 9B4Y38J5SL;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 2242BC4C4EC8DE1CF31DDFB3 /* Build configuration list for PBXProject "JarvisRemote" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = D82B244CF8406A95489EAE7A;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 38C5DF5929FA35E0CF654E9E /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0C20557F3A89437BBF953EFB /* JarvisRemote */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		7638C5C2A9EA5D7C8E4D8914 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				269323CABE83E8230E2B929A /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		606331A5FA4966F97CC9A275 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				98652CC3B84D1E00C7431E96 /* AppModel.swift in Sources */,
+				B660B91EDF2145004AC85EE4 /* ApprovalSheet.swift in Sources */,
+				69AEF099295EB134CBA3041A /* ChatListView.swift in Sources */,
+				E8A73C678D3EEF5F8BED747C /* ChatView.swift in Sources */,
+				0AECC66690DFF3B4883F79D3 /* JSONValue.swift in Sources */,
+				69CF9B8CBA8762032AB89CC1 /* JarvisRemoteApp.swift in Sources */,
+				D74C47874153E7A92FA40027 /* MarkdownView.swift in Sources */,
+				A5FA0C7D9F2BE7267497F5A3 /* Pairing.swift in Sources */,
+				BA25EA739121B629D0740F12 /* PairingView.swift in Sources */,
+				75842728DE524BDC9966083B /* Protocol.swift in Sources */,
+				9E8F2E1A4F8FD38C2E7B75EA /* RemoteClient.swift in Sources */,
+				02E3E732E9E6A570B5AE85BA /* Theme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		22A65C5190E222A1FC196070 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 9B4Y38J5SL;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		529762EA21E431EB6AE9D347 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 9B4Y38J5SL;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		8DE2682C34AFE556D452EAA2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = JarvisRemote/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Jarvis;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan the pairing code Jarvis shows on your Mac.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jarvis connects straight to your Mac when you're on the same network.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = de.damonbasler.jarvis.remote;
+				PRODUCT_NAME = Jarvis;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A6C5AF7D3BD97FC0A64C532B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = JarvisRemote/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Jarvis;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan the pairing code Jarvis shows on your Mac.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jarvis connects straight to your Mac when you're on the same network.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = de.damonbasler.jarvis.remote;
+				PRODUCT_NAME = Jarvis;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		03D36C684D8457C330B7AD97 /* Build configuration list for PBXNativeTarget "JarvisRemote" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8DE2682C34AFE556D452EAA2 /* Debug */,
+				A6C5AF7D3BD97FC0A64C532B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		2242BC4C4EC8DE1CF31DDFB3 /* Build configuration list for PBXProject "JarvisRemote" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				22A65C5190E222A1FC196070 /* Debug */,
+				529762EA21E431EB6AE9D347 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 006049AFB69E25185A054761 /* Project object */;
+}

@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ConnectionsTab } from './ConnectionsTab'
+import { PhoneTab } from './PhoneTab'
 import type { AppLanguage, ProviderStatus, Settings, UpdateState, VoiceProgress, VoiceStatus, WebhookRelayStatus, WebhookRelayTest } from '@shared/types'
 import { GERMAN_VOICES, LANGUAGES } from '@shared/language'
-import { IconBrain, IconInfo, IconKeyboard, IconMic, IconPlug, IconSettings, IconWrench, IconX } from './icons'
+import { IconBrain, IconInfo, IconKeyboard, IconMic, IconPhone, IconPlug, IconSettings, IconWrench, IconX } from './icons'
 
 const api = window.jarvis
 
-type Tab = 'general' | 'memory' | 'voice' | 'tools' | 'connections' | 'shortcuts' | 'app'
+type Tab = 'general' | 'memory' | 'voice' | 'tools' | 'connections' | 'phone' | 'shortcuts' | 'app'
 const TAB_ICON = {
   general: IconSettings,
   memory: IconBrain,
   voice: IconMic,
   tools: IconWrench,
   connections: IconPlug,
+  phone: IconPhone,
   shortcuts: IconKeyboard,
   app: IconInfo
 } as const
@@ -667,7 +669,7 @@ export function SettingsPanel({
           </button>
         </div>
         <div className="tabs panel-tabs">
-          {(['general', 'memory', 'voice', 'tools', 'connections', 'shortcuts', 'app'] as Tab[]).map((t) => {
+          {(['general', 'memory', 'voice', 'tools', 'connections', 'phone', 'shortcuts', 'app'] as Tab[]).map((t) => {
             const Icon = TAB_ICON[t]
             return (
               <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
@@ -820,6 +822,8 @@ export function SettingsPanel({
           {tab === 'tools' && <ToolsTab s={s} setS={setS} />}
 
           {tab === 'connections' && <ConnectionsTab />}
+
+          {tab === 'phone' && <PhoneTab />}
 
           {tab === 'shortcuts' && (
             <>

@@ -5,3 +5,5 @@ dist
 dist/
 /screens/
 relay/data/
+ios/build/
+ios/**/xcuserdata/
