@@ -42,9 +42,31 @@ const scenes: Scene[] = [
   { name: '03-chat-linear', url: '?scene=chat', prep: click('Linear') },
   { name: '04-approval', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('tool')) },
   { name: '05-connect', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('connect')) },
+  { name: '05b-question', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('question')) },
+  {
+    name: '05c-questions',
+    url: '?scene=chat',
+    prep: async (p) => {
+      await p.evaluate(() => (window as any).__mock.approve('questions'))
+      await p.waitForTimeout(150)
+      await p.getByRole('checkbox', { name: /Staging/ }).click()
+      await p.getByRole('checkbox', { name: /Production/ }).click()
+    }
+  },
+  { name: '05d-input-number', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('number')) },
+  {
+    name: '05e-input-secret',
+    url: '?scene=chat',
+    prep: async (p) => {
+      await p.evaluate(() => (window as any).__mock.approve('secret'))
+      await p.waitForTimeout(150)
+      await p.keyboard.type('npm_aB3dEfGh1jKlMnOp')
+    }
+  },
+  { name: '05f-secret-use', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('secretUse')) },
   // Cards from the chat on screen sit where the composer is: a message starts a run, then the agent "asks".
   {
-    name: '05b-connect-docked',
+    name: '05g-connect-docked',
     url: '?scene=chat',
     prep: async (p) => {
       await p.locator('.composer textarea').fill('The checkout redesign is in Figma, can you match it?')
@@ -54,19 +76,18 @@ const scenes: Scene[] = [
     }
   },
   {
-    name: '05c-ask-docked',
+    name: '05h-interview-docked',
     url: '?scene=intro',
     prep: async (p) => {
       await p.locator('.composer textarea').fill('ok')
       await p.keyboard.press('Enter')
       await p.waitForTimeout(200)
-      await p.evaluate(() => (window as any).__mock.approve('ask', true))
+      await p.evaluate(() => (window as any).__mock.approve('interview', true))
       await p.waitForTimeout(150)
-      await p.locator('.ask-option', { hasText: 'Figma' }).click()
-      await p.locator('.ask-option', { hasText: 'Notion' }).click()
+      await p.getByRole('checkbox', { name: /Figma/ }).click()
+      await p.getByRole('checkbox', { name: /Notion/ }).click()
     }
   },
-  { name: '05d-ask-dialog', url: '?scene=chat', prep: (p) => p.evaluate(() => (window as any).__mock.approve('ask')) },
   { name: '06-projects', url: '?scene=chat', prep: click('Projects') },
   { name: '07-memory', url: '?scene=chat', prep: click('Memory') },
   { name: '08-automations', url: '?scene=chat', prep: click('Automations') },
@@ -138,7 +159,9 @@ const scenes: Scene[] = [
       await p.waitForTimeout(150)
       await p.locator('.panel').getByRole('button', { name: /tools/i }).first().click()
       await p.waitForTimeout(100)
-      await p.locator('.relay-status').evaluate((el) => el.scrollIntoView({ block: 'end' }))
+      await p.getByRole('button', { name: 'Test relay' }).click()
+      await p.waitForTimeout(150)
+      await p.locator('.relay-test').evaluate((el) => el.scrollIntoView({ block: 'end' }))
     }
   },
   { name: '09-settings', url: '?scene=chat', prep: click('Settings') },
@@ -153,7 +176,7 @@ const scenes: Scene[] = [
   },
   { name: '11-onboarding', url: '?scene=onboarding' },
   { name: '12-quickbar', url: '?scene=chat#quick', size: { width: 808, height: 168 } },
-  { name: '12b-quickbar-ask', url: '?scene=chat#quick', size: { width: 808, height: 520 }, prep: (p) => p.evaluate(() => (window as any).__mock.approve('ask')) }
+  { name: '12b-quickbar-ask', url: '?scene=chat#quick', size: { width: 808, height: 520 }, prep: (p) => p.evaluate(() => (window as any).__mock.approve('interview')) }
 ]
 
 // The real window is frameless with macOS traffic lights inset top-left; draw them so the chrome reads as it does in the app.

@@ -4,10 +4,13 @@
  * over a loopback HTTP endpoint guarded by a per-launch token.
  *
  *  - approve:   permission prompt for Claude Code (--permission-prompt-tool) -> popup in Jarvis
+ *  - ask_user:  questions for the user (options to click, a field to type in) -> a form in Jarvis, in the chat
+ *               that asked (only when a window can answer)
+ *  - request_input: one text/number/secret value from the user. Secrets stay in Jarvis; the agent gets a sec_… reference
+ *  - use_secret: Jarvis runs a user-approved command with that secret in $JARVIS_SECRET / stdin and masks it in the output
  *  - memory_*:  read/write the user's long-term memory
  *  - knowledge: projects, briefs, open loops and activity search over everything Jarvis syncs
  *  - linear_*:  read/update Linear issues with the key stored in Jarvis
- *  - ask_user:  a form in the Jarvis window (options to click, a field to type in) instead of a question in prose
  *  - connections: list the services the user connected, set up a new one with the user (a card that asks for
  *               exactly what is needed), and call connected REST APIs (api_request; Jarvis adds the key)
  *  - automation_*: schedule prompts that run later in this chat, a dedicated chat or a new chat per run
@@ -45,6 +48,86 @@ const TOOLS: Tool[] = [
     }
   },
   {
+    name: 'ask_user',
+    group: 'ask',
+    description:
+      "Ask the user 1-4 questions in a form in Jarvis and wait for the answers. Use it instead of asking in prose when you need something only the user can tell you: a decision you are blocked on (which option, which scope, which of several readings they meant), a preference, or a fact about them and their work. Don't use it for things you can look up or for \"should I proceed?\". Give 2-8 options wherever you can guess the likely answers; the user can always type their own answer instead, so don't add an \"Other\" option. Leave options out for an open question. When you recommend an option, put it first and end its label with \"(Recommended)\". Group related questions in one call. Never ask for passwords, keys or tokens here: use request_input (kind \"secret\"), or connect_service for lasting access to a service. Returns one answer per question, or a note that the user dismissed the form.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: str('Optional short heading for the form, e.g. "Your work"'),
+        questions: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 4,
+          items: {
+            type: 'object',
+            properties: {
+              question: str('The full question, ending with a question mark. It must make sense on its own.'),
+              header: str('Very short label shown as a chip, max 12 characters, e.g. "Auth method"'),
+              options: {
+                type: 'array',
+                maxItems: 8,
+                description: 'Choices to click: 2-8, or omit for an open question the user answers in their own words.',
+                items: {
+                  type: 'object',
+                  properties: {
+                    label: str('The choice, 1-5 words'),
+                    description: str('Optional: what this choice means or implies')
+                  },
+                  required: ['label']
+                }
+              },
+              multiSelect: { type: 'boolean', description: 'Let the user pick several options (default false)' },
+              placeholder: str('Optional hint inside the text field, e.g. an example answer')
+            },
+            required: ['question']
+          }
+        }
+      },
+      required: ['questions']
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+  },
+  {
+    name: 'request_input',
+    group: 'ask',
+    description:
+      "Ask the user for one value in a Jarvis dialog: free text, a number, or a secret (password, API key, token, PIN). Use it when you need a value only the user has. For kind \"secret\" you never receive the value: you get a secretRef to pass to use_secret, which runs a command with it. Never ask for secrets in chat; always use kind \"secret\". For a choice between options use ask_user instead.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['text', 'number', 'secret'] },
+        label: str('What to enter, e.g. "GitHub personal access token" or "Port"'),
+        reason: str('One sentence on why you need it and what you will do with it'),
+        placeholder: str('Optional example value shown in the empty field (never a real secret)'),
+        multiline: { type: 'boolean', description: 'text only: allow several lines' },
+        min: { type: 'number', description: 'number only: smallest allowed value' },
+        max: { type: 'number', description: 'number only: largest allowed value' },
+        integer: { type: 'boolean', description: 'number only: whole numbers only' }
+      },
+      required: ['kind', 'label', 'reason']
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+  },
+  {
+    name: 'use_secret',
+    group: 'ask',
+    description:
+      "Run one shell command on the user's Mac with a secret from request_input, without ever seeing it. The value is in the environment variable $JARVIS_SECRET (quote it: \"$JARVIS_SECRET\"), or on stdin with stdin:true (e.g. `gh auth login --with-token`, `docker login -u me --password-stdin`). The user approves the exact command first, then Jarvis runs it in the user's shell (outside your sandbox, 2 minute limit) and returns the output with the secret masked. Use it to log in or authorize something. Never echo, encode, transform or write the secret anywhere you could read it later; the user will see the command and deny it.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        secretRef: str('The sec_… reference request_input returned'),
+        command: str('Shell command that uses "$JARVIS_SECRET" (or reads stdin when stdin is true)'),
+        stdin: { type: 'boolean', description: 'Also pass the secret on stdin, followed by a newline' },
+        cwd: str('Optional working folder; defaults to the chat workspace')
+      },
+      required: ['secretRef', 'command']
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
+  },
+  {
     name: 'memory_search',
     group: 'memory',
     description:
@@ -68,46 +151,6 @@ const TOOLS: Tool[] = [
       },
       required: ['type', 'content']
     }
-  },
-  {
-    name: 'ask_user',
-    group: 'ask',
-    description:
-      'Ask the user one to four short questions in a form in the Jarvis window and wait for the answers. Use it instead of asking in prose whenever you need a decision, a preference or a missing detail: the user clicks an option or types, which is much faster than writing a reply. ' +
-      'Offer 2-6 concrete options whenever you can guess the likely answers (the user can always type their own instead); leave options out for open questions. Group related questions in one call. ' +
-      'Never use it for passwords, API keys or tokens (use connect_service, which keeps them out of the conversation), and not for things you can find out yourself.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        title: str('Optional short heading for the form, e.g. "Your work"'),
-        questions: {
-          type: 'array',
-          minItems: 1,
-          maxItems: 4,
-          items: {
-            type: 'object',
-            properties: {
-              question: str('The question, one sentence'),
-              options: {
-                type: 'array',
-                maxItems: 8,
-                description: 'Suggested answers to click. Omit for an open question.',
-                items: {
-                  type: 'object',
-                  properties: { label: str('Short answer, 1-5 words'), description: str('Optional: what picking it means') },
-                  required: ['label']
-                }
-              },
-              multi: { type: 'boolean', description: 'true if several options can apply (e.g. "Which tools do you use?")' },
-              placeholder: str('Optional hint inside the text field')
-            },
-            required: ['question']
-          }
-        }
-      },
-      required: ['questions']
-    },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
   },
   {
     name: 'projects_overview',

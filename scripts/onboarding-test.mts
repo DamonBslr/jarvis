@@ -3,7 +3,7 @@
 import { findService, SERVICES } from '../src/main/connections/catalog'
 import { apiAccount, apiTarget } from '../src/main/connections/apiTarget'
 import { probe } from '../src/main/connections/oauth'
-import { askForm, askResult } from '../src/shared/ask'
+import { answersIn, askResult, askTitle, parseQuestions } from '../src/shared/ask'
 
 let failed = 0
 const ok = (c: unknown, m: string) => {
@@ -55,25 +55,23 @@ ok(apiAccount('{"email":"a@b.c"}') === 'a@b.c' && apiAccount('{"user":{"username
 ok(apiAccount('<html>') === undefined && apiAccount('{"id":1}') === undefined, 'no account when there is none')
 
 // ---- ask_user ---------------------------------------------------------------------------------------------
-const form = askForm({
-  title: ' Your work ',
-  questions: [
-    { question: 'What do you do?', options: [{ label: 'Design', description: 'UI, brand' }, 'Engineering', { label: '' }, { nope: 1 }], multi: true },
-    { question: 'Company?', placeholder: 'e.g. Northwind', multi: true },
-    { question: '   ' },
-    { question: 'Q3' },
-    { question: 'Q4' },
-    { question: 'Q5' }
-  ]
-})
-ok(form.title === 'Your work' && form.questions.length === 3, 'title trimmed, empty questions dropped, at most four read')
-ok(form.questions[0].options?.length === 2 && form.questions[0].options[1].label === 'Engineering' && form.questions[0].multi === true, 'options: objects or plain strings, blanks dropped')
-ok(form.questions[1].options === undefined && form.questions[1].multi === undefined && form.questions[1].placeholder === 'e.g. Northwind', 'open question: no options, multi ignored')
-ok(askForm({ question: 'Just one?' }).questions.length === 1, 'a single question without the array')
-ok(throws(() => askForm({})) && throws(() => askForm({ questions: [{ question: '' }] })), 'nothing to ask is an error')
-const result = askResult(form.questions, [{ picked: ['Design', 'Engineering'], text: 'and a bit\nof sales' }, { picked: [], text: ' Northwind ' }])
-ok(result === '1. What do you do?\n→ Design; Engineering; and a bit of sales\n2. Company?\n→ Northwind\n3. Q3\n→ (no answer)', 'answers: picked + typed on one line, unanswered marked')
-ok(result.split('\n').filter((l) => l.startsWith('→ ')).length === form.questions.length, 'one answer line per question (what the transcript reads)')
+const questions = parseQuestions([
+  { question: ' What do you do? ', header: 'Role', options: [{ label: 'Design', description: 'UI, brand' }, 'Engineering', { label: '' }, { nope: 1 }], multiSelect: true },
+  { question: 'Company?', placeholder: 'e.g. Northwind', multiSelect: true },
+  { question: 'Which tools?', options: ['Figma', 'Linear', 'Notion', 'Slack', 'Vercel', 'Stripe', 'Sentry', 'Jira'] }
+])
+ok(questions[0].question === 'What do you do?' && questions[0].header === 'Role' && questions[0].options.length === 2 && questions[0].options[1].label === 'Engineering' && questions[0].multiSelect, 'options: objects or plain strings, blanks dropped')
+ok(questions[1].options.length === 0 && questions[1].multiSelect === false && questions[1].placeholder === 'e.g. Northwind', 'open question: no options, multiSelect ignored, placeholder kept')
+ok(questions[2].options.length === 8, 'up to eight options')
+ok(throws(() => parseQuestions([])) && throws(() => parseQuestions(undefined)) && throws(() => parseQuestions([{ question: '  ' }])), 'nothing to ask is an error')
+ok(throws(() => parseQuestions([1, 2, 3, 4, 5].map((n) => ({ question: `Q${n}?` })))), 'more than four questions is an error')
+ok(throws(() => parseQuestions([{ question: 'One?', options: ['only'] }])), 'a single option is an error (two or more, or none)')
+ok(throws(() => parseQuestions([{ question: 'Nine?', options: 'abcdefghi'.split('') }])), 'more than eight options is an error')
+ok(throws(() => parseQuestions([{ question: 'Dup?', options: ['a', 'a'] }])), 'duplicate options are an error')
+ok(askTitle({ title: ' Your work ' }) === 'Your work' && askTitle({}) === undefined, 'title trimmed, optional')
+const result = askResult(questions, ['Design, Engineering, and a bit\nof sales', ' Northwind '])
+ok(result === 'Q: What do you do?\nA: Design, Engineering, and a bit of sales\n\nQ: Company?\nA: Northwind\n\nQ: Which tools?\nA: (no answer)', 'answers: one line each, unanswered marked')
+ok(answersIn(result).join('|') === 'Design, Engineering, and a bit of sales|Northwind|(no answer)', 'the transcript reads the answers back out of the result')
 
 // ---- live: is every endpoint in the catalog still what we think it is? ------------------------------------------
 if (process.argv.includes('--live')) {

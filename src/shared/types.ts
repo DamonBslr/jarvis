@@ -197,22 +197,6 @@ export interface PullRequest {
   checks?: 'passing' | 'failing' | 'pending'
 }
 
-/** One question in a form the agent shows the user (ask_user tool). */
-export interface AskQuestion {
-  question: string
-  /** Suggested answers. The user can always type their own instead (or on top). */
-  options?: { label: string; description?: string }[]
-  /** Several options may be picked. */
-  multi?: boolean
-  placeholder?: string
-}
-
-/** The answer to one AskQuestion: the options picked plus whatever the user typed. */
-export interface AskAnswer {
-  picked: string[]
-  text?: string
-}
-
 /** One way to connect a service, offered up front in the connect card. */
 export interface ConnectOption {
   id: string
@@ -251,8 +235,44 @@ export interface ApprovalRequest {
     /** Suggested access level; omitted where there is nothing to choose (website logins). */
     policy?: ConnectionPolicy
   }
-  /** Set when the agent asks the user something (ask_user): a form is shown instead of a tool call. */
-  ask?: { title?: string; questions: AskQuestion[] }
+  /** Set when the agent asks the user a question (ask_user); a form with choices is shown instead of a tool call. */
+  questions?: AskQuestion[]
+  /** ask_user: optional short heading for the form, e.g. "Your work". */
+  questionsTitle?: string
+  /** Set when the agent asks for one value (request_input). A secret's value stays in the main process. */
+  prompt?: InputPrompt
+  /** Set when the agent wants to run a command with a secret (use_secret). Always asked, never "always allowed". */
+  secretUse?: { label: string; command: string; cwd: string; stdin: boolean }
+}
+
+/** One value the agent asks the user for. */
+export interface InputPrompt {
+  kind: 'text' | 'number' | 'secret'
+  /** What to enter, e.g. "GitHub personal access token". */
+  label: string
+  /** Why the agent needs it. */
+  reason?: string
+  placeholder?: string
+  /** text: allow several lines. */
+  multiline?: boolean
+  /** number: bounds and whole numbers only. */
+  min?: number
+  max?: number
+  integer?: boolean
+}
+
+/**
+ * One question from the agent. With options it is multiple choice; the user can always type their own answer
+ * instead. Without options it is an open question, answered in the text field.
+ */
+export interface AskQuestion {
+  question: string
+  /** Short chip label, e.g. "Auth method". */
+  header?: string
+  options: { label: string; description?: string }[]
+  multiSelect?: boolean
+  /** Hint inside the text field. */
+  placeholder?: string
 }
 
 export type ApprovalDecision =
@@ -262,8 +282,10 @@ export type ApprovalDecision =
       /** connect: the chosen ConnectOption id and access level. */
       option?: string
       policy?: ConnectionPolicy
-      /** ask: one answer per question, in order. */
-      answers?: AskAnswer[]
+      /** ask_user: one answer per question, in order (labels joined with ", " for multi-select, or the user's own text). */
+      answers?: string[]
+      /** request_input: what the user entered. For a secret it goes to the main process only, never to the agent. */
+      value?: string
     }
   | {
       behavior: 'deny'
@@ -627,6 +649,13 @@ export interface WebhookDeliveryNote {
   detail?: string
 }
 
+/** Result of Settings → Tools → Webhook relay → Test: one line per check, in order. */
+export interface WebhookRelayTest {
+  ok: boolean
+  at: number
+  steps: { label: string; ok: boolean; detail?: string; ms?: number }[]
+}
+
 export interface WebhookRelayStatus {
   /** Relay URL from Settings ('' = not set up). */
   url: string
@@ -845,6 +874,8 @@ export interface JarvisApi {
     /** Shared secret Jarvis uses to connect to the relay (null removes it). */
     setRelaySecret(secret: string | null): Promise<void>
     reconnect(): Promise<void>
+    /** Round trip through the relay without running an automation. */
+    test(): Promise<WebhookRelayTest>
     onStatus(cb: (s: WebhookRelayStatus) => void): () => void
   }
   connections: {

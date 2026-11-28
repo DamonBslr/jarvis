@@ -37,7 +37,7 @@ export const codexProvider: Provider = {
         `mcp_servers.jarvis.args=${JSON.stringify(req.mcp.args)}`,
         '-c',
         `mcp_servers.jarvis.env={${env}}`,
-        // connect_service and ask_user wait for the user (a sign-in, a form); Codex's default is 60 s per tool call.
+        // Popups (ask_user, connect_service, approvals) wait up to 10 minutes for the user; Codex's default is 60s.
         '-c',
         'mcp_servers.jarvis.tool_timeout_sec=660'
       )

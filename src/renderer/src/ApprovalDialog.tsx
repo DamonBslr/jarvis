@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { ApprovalDecision, ApprovalRequest, AskAnswer, ConnectionPolicy, ConnectOption } from '@shared/types'
+import { useEffect, useState } from 'react'
+import type { ApprovalDecision, ApprovalRequest, ConnectionPolicy, ConnectOption } from '@shared/types'
+import { CardShell, useCardKeys } from './cards'
+import { QuestionDialog } from './QuestionDialog'
+import { InputDialog, SecretUseDialog } from './InputDialog'
 
 type Decide = (decision: ApprovalDecision, always?: boolean) => void
 
@@ -22,45 +25,6 @@ function describe(toolName: string, input: any): { title: string; detail?: strin
   if (typeof input?.url === 'string') return { title: `${name}: ${input.url}` }
   if (name.startsWith('jarvis.linear_')) return { title: `${name} ${input?.id ?? ''}`, detail: input?.state ?? input?.body }
   return { title: name }
-}
-
-/** Esc and ⌘↵ while a card is open. Capture phase, so Esc answers the card instead of stopping the run. */
-function useCardKeys(onEscape: () => void, onSubmit: (e: KeyboardEvent) => boolean | void) {
-  const escape = useRef(onEscape)
-  const submit = useRef(onSubmit)
-  escape.current = onEscape
-  submit.current = onSubmit
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        escape.current()
-      } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && submit.current(e) !== false) {
-        e.preventDefault()
-        e.stopImmediatePropagation()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
-}
-
-/** A dialog over the window, or a card docked where the composer is. */
-function Shell({ docked, className, children }: { docked?: boolean; className: string; children: ReactNode }) {
-  if (docked)
-    return (
-      <div className={`dock-card ${className}`} role="group" aria-labelledby="approval-title">
-        {children}
-      </div>
-    )
-  return (
-    <div className="overlay approval-overlay">
-      <div className={`panel approval ${className}`} role="alertdialog" aria-labelledby="approval-title">
-        {children}
-      </div>
-    </div>
-  )
 }
 
 const CONNECT_KIND: Record<ConnectOption['kind'], string> = {
@@ -120,7 +84,7 @@ function ConnectCard({ request, queued, chatTitle, onDecide, docked }: Props) {
   )
 
   return (
-    <Shell docked={docked} className="connect">
+    <CardShell docked={docked} className="connect" labelledBy="approval-title">
       <div className="approval-kicker">
         Connect a service
         {queued > 0 && <span className="approval-queue">+{queued} waiting</span>}
@@ -219,109 +183,24 @@ function ConnectCard({ request, queued, chatTitle, onDecide, docked }: Props) {
           {option?.kind === 'oauth' ? 'Sign in' : option?.kind === 'browser' ? 'Open browser' : 'Connect'} <kbd className="on-primary">⌘↵</kbd>
         </button>
       </div>
-    </Shell>
+    </CardShell>
   )
 }
 
-/**
- * The agent asks the user something (ask_user): options to click and a field to type in, per question.
- * A single question with one-of options is answered by the click itself.
- */
-function AskCard({ request, queued, chatTitle, onDecide, docked }: Props) {
-  const ask = request.ask!
-  const [answers, setAnswers] = useState<AskAnswer[]>(() => ask.questions.map(() => ({ picked: [], text: '' })))
-  const inputs = useRef<(HTMLInputElement | null)[]>([])
-  const answered = (a: AskAnswer) => a.picked.length > 0 || !!a.text?.trim()
-  const ready = answers.some(answered)
-  const quick = ask.questions.length === 1 && !ask.questions[0].multi
-
-  const submit = (list = answers) => {
-    if (!list.some(answered)) return
-    onDecide({ behavior: 'allow', answers: list.map((a) => ({ picked: a.picked, ...(a.text?.trim() ? { text: a.text.trim() } : {}) })) })
-  }
-  const toggle = (qi: number, label: string) => {
-    const q = ask.questions[qi]
-    const next = answers.map((a, i) => {
-      if (i !== qi) return a
-      if (q.multi) return { ...a, picked: a.picked.includes(label) ? a.picked.filter((p) => p !== label) : [...a.picked, label] }
-      return { ...a, picked: a.picked[0] === label ? [] : [label] }
-    })
-    setAnswers(next)
-    if (quick && next[0].picked.length) submit(next)
-  }
-
-  useCardKeys(
-    () => onDecide({ behavior: 'deny' }),
-    (e) => {
-      if (e.metaKey || e.ctrlKey) return submit()
-      const at = inputs.current.indexOf(e.target as HTMLInputElement)
-      if (at === -1) return false // Enter on a chip or button keeps its own meaning
-      const next = inputs.current.slice(at + 1).find(Boolean)
-      if (next) next.focus()
-      else submit()
-    }
-  )
-
-  return (
-    <Shell docked={docked} className="ask">
-      <div className="approval-kicker">
-        {ask.title ?? 'A quick question'}
-        {queued > 0 && <span className="approval-queue">+{queued} waiting</span>}
-      </div>
-      {chatTitle && !docked && <div className="approval-chat">{chatTitle}</div>}
-      <div className="ask-questions">
-        {ask.questions.map((q, qi) => (
-          <div key={qi} className="ask-q">
-            <div className="ask-question" id={qi === 0 ? 'approval-title' : undefined}>
-              {q.question}
-              {q.multi && <span className="ask-multi">pick any</span>}
-            </div>
-            {q.options && (
-              <div className="ask-options">
-                {q.options.map((o) => {
-                  const on = answers[qi].picked.includes(o.label)
-                  return (
-                    <button key={o.label} type="button" className={`ask-option ${on ? 'on' : ''}`} aria-pressed={on} title={o.description} onClick={() => toggle(qi, o.label)}>
-                      {o.label}
-                      {o.description && <small>{o.description}</small>}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-            <input
-              ref={(el) => {
-                inputs.current[qi] = el
-              }}
-              className="ask-input"
-              autoFocus={qi === 0 && !q.options}
-              value={answers[qi].text ?? ''}
-              placeholder={q.placeholder ?? (q.options ? 'Something else, or more detail…' : 'Type your answer…')}
-              onChange={(e) => setAnswers((list) => list.map((a, i) => (i === qi ? { ...a, text: e.target.value } : a)))}
-            />
-          </div>
-        ))}
-      </div>
-      <div className="panel-actions">
-        <button className="ghost" onClick={() => onDecide({ behavior: 'deny' })}>
-          Skip <kbd>Esc</kbd>
-        </button>
-        <button className="primary" disabled={!ready} onClick={() => submit()}>
-          Send <kbd className="on-primary">⌘↵</kbd>
-        </button>
-      </div>
-    </Shell>
-  )
-}
+/** Only plain tool-call approvals can be "always allowed"; connects, questions, inputs and secret uses are asked every time. */
+export const canAlwaysAllow = (r: ApprovalRequest) => !r.connect && !r.questions && !r.prompt && !r.secretUse
 
 export function ApprovalDialog(props: Props) {
-  if (props.request.ask) return <AskCard {...props} />
+  const { docked, ...dialog } = props
+  if (props.request.questions) return <QuestionDialog {...props} />
+  if (props.request.prompt) return <InputDialog {...dialog} />
+  if (props.request.secretUse) return <SecretUseDialog {...dialog} />
   if (props.request.connect) return <ConnectCard {...props} />
   return <ToolApproval {...props} />
 }
 
 /** Whether a request can sit in the chat (a question form or a connect card) rather than interrupt it. */
-export const dockable = (r: ApprovalRequest) => !!(r.ask || r.connect)
+export const dockable = (r: ApprovalRequest) => !!(r.questions || r.connect)
 
 function ToolApproval({ request, queued, chatTitle, onDecide }: Props) {
   const { title, detail } = describe(request.toolName, request.input)

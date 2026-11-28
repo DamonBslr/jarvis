@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ConnectionsTab } from './ConnectionsTab'
-import type { AppLanguage, ProviderStatus, Settings, UpdateState, VoiceProgress, VoiceStatus, WebhookRelayStatus } from '@shared/types'
+import type { AppLanguage, ProviderStatus, Settings, UpdateState, VoiceProgress, VoiceStatus, WebhookRelayStatus, WebhookRelayTest } from '@shared/types'
 import { GERMAN_VOICES, LANGUAGES } from '@shared/language'
 import { IconBrain, IconInfo, IconKeyboard, IconMic, IconPlug, IconSettings, IconWrench, IconX } from './icons'
 
@@ -357,6 +357,17 @@ function WebhookRelay({ s, setS }: { s: Settings; setS: (s: Settings) => void })
   const [secret, setSecret] = useState('')
   const [revealed, setRevealed] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [test, setTest] = useState<WebhookRelayTest | null>(null)
+  const [testing, setTesting] = useState(false)
+  const runTest = async () => {
+    setTesting(true)
+    setTest(null)
+    try {
+      setTest(await api.webhooks.test())
+    } finally {
+      setTesting(false)
+    }
+  }
   useEffect(() => {
     void api.webhooks.status().then(setSt)
     return api.webhooks.onStatus(setSt)
@@ -456,7 +467,35 @@ function WebhookRelay({ s, setS }: { s: Settings; setS: (s: Settings) => void })
               Retry
             </button>
           )}
+          <span style={{ flex: 1 }} />
+          <button
+            className="ghost small"
+            disabled={testing || unsaved || !s.webhookRelayUrl || !st?.hasSecret}
+            title={unsaved ? 'Save the relay URL first' : 'Send a request through the relay and back, without running an automation'}
+            onClick={() => void runTest()}
+          >
+            {testing ? 'Testing…' : 'Test relay'}
+          </button>
         </div>
+        {test && (
+          <div className={`relay-test ${test.ok ? 'ok' : 'fail'}`}>
+            <div className="relay-test-head">
+              {test.ok ? 'Relay works: webhooks reach Jarvis.' : 'Relay test failed.'}
+              <button className="link" onClick={() => setTest(null)}>
+                Hide
+              </button>
+            </div>
+            <ul>
+              {test.steps.map((x) => (
+                <li key={x.label} className={x.ok ? 'ok' : 'fail'}>
+                  <span className="relay-test-mark">{x.ok ? '✓' : '✕'}</span>
+                  <span className="relay-test-label">{x.label}</span>
+                  {x.detail && <span className="relay-test-detail">{x.detail}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </>
   )

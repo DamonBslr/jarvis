@@ -89,7 +89,8 @@ async function electronMain() {
         setTimeout(() => respondApproval(req.requestId, answer(req)), 10)
       },
       automationTool: async () => '',
-      enableSource: async (id) => void enabled.push(id)
+      enableSource: async (id) => void enabled.push(id),
+      runCwd: () => dir
     })
 
     const run = async (runId: string, autonomy: 'ask' | 'edit' | 'full', interactive = true) =>
@@ -132,23 +133,25 @@ async function electronMain() {
     const jb = bridge(bridgeLaunch('run-1', ['memory', 'connections', 'ask']) as Spec)
     await jb.rpc('initialize', {})
     const tools: string[] = (await jb.rpc('tools/list')).result.tools.map((t: any) => t.name)
-    ok(['ask_user', 'connect_service', 'api_request', 'remember'].every((t) => tools.includes(t)), 'bridge offers ask_user, connect_service, api_request, remember')
+    ok(['ask_user', 'request_input', 'use_secret', 'connect_service', 'api_request', 'remember'].every((t) => tools.includes(t)), 'bridge offers ask_user, request_input, use_secret, connect_service, api_request, remember')
+    ok(tools.filter((t) => t === 'ask_user').length === 1, 'one ask_user tool')
     const noAsk = bridge(bridgeLaunch('run-1', ['memory', 'connections']) as Spec)
     await noAsk.rpc('initialize', {})
     ok(!(await noAsk.rpc('tools/list')).result.tools.some((t: any) => t.name === 'ask_user'), 'no ask_user when nobody can answer (group off)')
     noAsk.close()
 
     // ---- 2. ask_user: a form, answers come back as text -----------------------------------------------------------
-    script = [() => ({ behavior: 'allow', answers: [{ picked: ['Design'], text: 'mostly product' }, { picked: [], text: 'Northwind' }] })]
+    script = [() => ({ behavior: 'allow', answers: ['Design, mostly product', 'Northwind'] })]
     const asked = await jb.call('ask_user', {
       title: 'Your work',
-      questions: [{ question: 'What do you do?', options: [{ label: 'Design' }, { label: 'Engineering' }], multi: true }, { question: 'Where?' }]
+      questions: [{ question: 'What do you do?', options: [{ label: 'Design' }, { label: 'Engineering' }], multiSelect: true }, { question: 'Where?' }]
     })
     const form = cards.at(-1)!
-    ok(form.ask?.title === 'Your work' && form.ask.questions.length === 2 && form.ask.questions[0].options?.length === 2 && !form.connect, 'ask_user shows a form with the questions and options')
-    ok(asked.text === '1. What do you do?\n→ Design; mostly product\n2. Where?\n→ Northwind' && !asked.isError, 'answers reach the agent as text')
+    ok(form.questionsTitle === 'Your work' && form.questions?.length === 2 && form.questions[0].options.length === 2 && form.questions[0].multiSelect && !form.connect, 'ask_user shows a form with the title, questions and options')
+    ok(form.questions?.[1].options.length === 0, 'a question without options is an open question')
+    ok(asked.text === 'Q: What do you do?\nA: Design, mostly product\n\nQ: Where?\nA: Northwind' && !asked.isError, 'answers reach the agent as text')
     script = [() => ({ behavior: 'deny' })]
-    ok(/skipped/.test((await jb.call('ask_user', { questions: [{ question: 'Anything else?' }] })).text), 'a skipped form tells the agent to move on')
+    ok(/dismissed the questions/.test((await jb.call('ask_user', { questions: [{ question: 'Anything else?' }] })).text), 'a skipped form tells the agent to move on')
     ok((await jb.call('ask_user', { questions: [] })).isError, 'ask_user with nothing to ask is an error')
 
     // ---- 3. remember: no duplicates, pinning -----------------------------------------------------------------------

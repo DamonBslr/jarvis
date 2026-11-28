@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import type { AskQuestion, ChatMessage, MessagePart } from '@shared/types'
 import { IconBrain, IconCheck, IconChevronRight, IconClock, IconCopy, ToolIcon } from './icons'
 import { highlight } from './highlight'
+import { answersIn } from '@shared/ask'
 
 const PROVIDER_LABEL = { claude: 'Claude Code', codex: 'Codex', ollama: 'Ollama' } as const
 const MODE_LABEL: Record<string, string> = { general: 'Jarvis', code: 'Code · Git · Linear', local: 'Local quick' }
@@ -158,10 +159,7 @@ function Asked({ part }: { part: ToolPart }) {
   } catch {
     /* input still streaming or not JSON */
   }
-  const answers = resultText(part.output)
-    .split('\n')
-    .filter((l) => l.startsWith('→ '))
-    .map((l) => l.slice(2))
+  const answers = answersIn(resultText(part.output))
   const got = answers.length === questions.length
   if (!questions.length) return null
   return (
@@ -169,7 +167,9 @@ function Asked({ part }: { part: ToolPart }) {
       {questions.map((q, i) => (
         <div key={i} className="asked-row">
           <div className="asked-q">{String(q?.question ?? '')}</div>
-          <div className="asked-a">{got ? answers[i] : part.done ? 'Skipped' : 'Waiting for your answer…'}</div>
+          <div className={`asked-a${got && answers[i] === '(no answer)' ? ' none' : ''}`}>
+            {got ? (answers[i] === '(no answer)' ? 'No answer' : answers[i]) : part.done ? 'Skipped' : 'Waiting for your answer…'}
+          </div>
         </div>
       ))}
     </div>

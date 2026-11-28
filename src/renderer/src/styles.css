@@ -6225,6 +6225,243 @@ textarea.auto-prompt {
   grid-template-columns: 78px minmax(0, 1fr);
 }
 
+/* ---------- Agent questions (ask_user) ---------- */
+.approval.question {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+.approval.question .approval-kicker {
+  color: var(--accent);
+}
+.question-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 6px 0 14px;
+}
+.question-item {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.question-item h2 {
+  font-size: 15.5px;
+  margin: 0 0 8px;
+}
+.question-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 2px 8px;
+  margin-bottom: 6px;
+}
+.question-hint {
+  font-size: 12px;
+  color: var(--faint);
+  margin: -4px 0 8px;
+}
+.question-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.question-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  text-align: left;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--field);
+  color: var(--text);
+  cursor: pointer;
+}
+.question-option:hover {
+  border-color: var(--line-strong);
+}
+.question-option.on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.question-option kbd {
+  margin-left: auto;
+  align-self: center;
+}
+.question-mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+}
+.question-mark.square {
+  border-radius: 4px;
+}
+.question-option.on .question-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 2.5px var(--panel);
+}
+.question-option.on .question-mark.square {
+  box-shadow: inset 0 0 0 2px var(--panel);
+}
+.question-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.question-label {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.question-desc {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.question-other {
+  width: 100%;
+  margin-top: 8px;
+  background-color: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  outline: none;
+}
+.question-other:focus {
+  border-color: var(--accent);
+}
+
+/* settings: relay self-test */
+.form-group > .relay-test {
+  margin: 0 14px 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 12.5px;
+}
+.relay-test.ok {
+  border-color: rgba(95, 207, 143, 0.3);
+}
+.relay-test.fail {
+  border-color: rgba(238, 128, 128, 0.3);
+}
+.relay-test-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  font-weight: 500;
+  color: var(--text);
+}
+.relay-test ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.relay-test li {
+  display: grid;
+  grid-template-columns: 16px auto 1fr;
+  column-gap: 8px;
+  align-items: baseline;
+}
+.relay-test-mark {
+  font-weight: 600;
+}
+.relay-test li.ok .relay-test-mark {
+  color: var(--ok);
+}
+.relay-test li.fail .relay-test-mark,
+.relay-test li.fail .relay-test-detail {
+  color: var(--err);
+}
+.relay-test-label {
+  color: var(--text-2);
+}
+.relay-test-detail {
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+.relay-status .ghost.small {
+  border-color: var(--line);
+}
+
+/* ---------- Agent input requests (request_input, use_secret) ---------- */
+.approval.input-ask .approval-kicker {
+  color: var(--accent);
+}
+.approval.input-ask h2 label {
+  cursor: default;
+}
+.input-ask-field {
+  position: relative;
+  margin: 4px 0 6px;
+}
+.input-ask-field input,
+.input-ask-field textarea {
+  width: 100%;
+  background-color: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 13.5px;
+  outline: none;
+  resize: vertical;
+}
+.input-ask.secret .input-ask-field input {
+  font-family: var(--mono);
+  padding-right: 64px;
+}
+.input-ask-field input:focus,
+.input-ask-field textarea:focus {
+  border-color: var(--accent);
+}
+.input-ask-field input[aria-invalid='true'] {
+  border-color: var(--warn);
+}
+.input-reveal {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  height: 26px;
+  min-height: 0;
+  padding: 0 9px;
+  font-size: 12px;
+}
+.input-ask-error {
+  font-size: 12px;
+  color: var(--warn);
+  margin: 0 0 6px;
+}
+.input-ask-note {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 6px 0 12px;
+}
+.input-ask-note.warn {
+  color: var(--warn);
+}
+.approval-desc code {
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Cards from the agent: question forms (ask_user) and connect cards ----------
    In the chat that asked they sit where the composer is; anywhere else they are a dialog. */
 .dock-card {
@@ -6245,98 +6482,28 @@ textarea.auto-prompt {
 .composer-stack:has(.dock-card) {
   border-color: var(--accent-line);
 }
-.dock-card .approval-kicker,
-.approval.ask .approval-kicker {
+.dock-card .approval-kicker {
   color: var(--accent);
 }
-.approval.ask,
 .approval.connect {
   max-height: calc(100vh - 64px);
   overflow-y: auto;
 }
-
-/* question form */
-.ask-questions {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-top: 2px;
+.dock-card.question .question-list {
+  margin-bottom: 0;
 }
-.ask-q {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.ask-question {
+.dock-card.question .question-item h2 {
   font-size: 14.5px;
   font-weight: 500;
   line-height: 1.4;
-  color: var(--text);
-  text-wrap: pretty;
 }
-.ask-multi {
-  margin-left: 8px;
-  font-size: 11.5px;
-  font-weight: 400;
-  color: var(--faint);
-}
-.ask-options {
-  display: flex;
+/* many short options (which tools do you use?) read better side by side than as a tall list */
+.question-options:has(> :nth-child(5)) {
+  flex-direction: row;
   flex-wrap: wrap;
-  gap: 6px;
 }
-.ask-option {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  min-height: 32px;
-  justify-content: center;
-  padding: 5px 12px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  background: var(--raised);
-  color: var(--text-2);
-  font-size: 13px;
-  text-align: left;
-  transition: background 0.12s, border-color 0.12s, color 0.12s;
-}
-.ask-option small {
-  font-size: 11.5px;
-  color: var(--faint);
-}
-.ask-option:hover {
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-.ask-option.on {
-  background: var(--accent-soft);
-  border-color: var(--accent-line);
-  color: var(--accent-strong);
-}
-.ask-option.on small {
-  color: var(--muted);
-}
-.ask-option:focus-visible,
-.connect-option:focus-visible {
-  outline: 1.5px solid var(--accent);
-  outline-offset: 1px;
-}
-.ask-input {
-  width: 100%;
-  background-color: var(--field);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 7px 10px;
-  font-size: 13.5px;
-  color: var(--text);
-  outline: none;
-}
-.ask-input:focus {
-  border-color: var(--accent);
-}
-.ask-input::placeholder {
-  color: var(--faint);
+.question-options:has(> :nth-child(5)) .question-option {
+  width: auto;
 }
 
 /* connect card */
@@ -6487,6 +6654,7 @@ textarea.auto-prompt {
   color: var(--text);
   overflow-wrap: anywhere;
 }
+.asked-a.none,
 .asked.skipped .asked-a,
 .asked.waiting .asked-a {
   color: var(--faint);
@@ -6571,7 +6739,11 @@ textarea.auto-prompt {
 .quick-root.has-card {
   min-height: 540px;
 }
-html.is-quick .approval.ask,
+html.is-quick .approval.question,
 html.is-quick .approval.connect {
   max-height: calc(100vh - 24px);
+}
+.connect-option:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
 }

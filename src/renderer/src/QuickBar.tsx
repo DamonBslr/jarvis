@@ -10,7 +10,7 @@ import type {
 } from '@shared/types'
 import { applyEvent, finalText, historyFor, messageText, speakable, spokenPart, uid } from '@shared/chat'
 import { MessageView } from './MessageView'
-import { ApprovalDialog } from './ApprovalDialog'
+import { ApprovalDialog, canAlwaysAllow } from './ApprovalDialog'
 import { Mic, recordUtterance, startWakeListener, type Utterance } from './voice'
 
 const api = window.jarvis
@@ -129,7 +129,7 @@ export function QuickBar() {
   useEffect(
     () =>
       api.onApproval((req) => {
-        if (!req.connect && !req.ask && alwaysAllow.current.has(req.toolName)) void api.respondApproval(req.requestId, { behavior: 'allow' })
+        if (canAlwaysAllow(req) && alwaysAllow.current.has(req.toolName)) void api.respondApproval(req.requestId, { behavior: 'allow' })
         else setApprovals((q) => [...q, req])
       }),
     []
@@ -146,7 +146,7 @@ export function QuickBar() {
       if (!always) return rest
       alwaysAllow.current.add(head.toolName)
       return rest.filter((r) => {
-        const covered = !r.connect && !r.ask && r.toolName === head.toolName
+        const covered = canAlwaysAllow(r) && r.toolName === head.toolName
         if (covered) void api.respondApproval(r.requestId, { behavior: 'allow' })
         return !covered
       })
@@ -337,7 +337,7 @@ export function QuickBar() {
           : 'Ask Jarvis anything…'
 
   return (
-    <div className={`quick-root ${approvals[0]?.ask || approvals[0]?.connect ? 'has-card' : ''}`} ref={rootRef}>
+    <div className={`quick-root ${approvals[0]?.questions || approvals[0]?.connect ? 'has-card' : ''}`} ref={rootRef}>
       <div className={`quick ${showAnswer || voiceError ? 'open' : ''}`}>
         <div className="quick-row drag">
           <span

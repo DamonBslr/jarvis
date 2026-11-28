@@ -366,6 +366,7 @@ function registerIpc() {
     webhooks.setRelaySecret(typeof secret === 'string' ? secret : null)
   )
   ipcMain.handle('webhooks:reconnect', () => webhooks.reconnect())
+  ipcMain.handle('webhooks:test', () => webhooks.testRelay())
 
   // Connections: services agents use with your access (OAuth sign-in opens your browser).
   const openSignIn = async (url: string) => {
@@ -508,7 +509,8 @@ app.whenReady().then(async () => {
     enableSource: async (id) => {
       broadcast('jarvis:settings-changed', await knowledge.setSource(id, true))
       void knowledge.sync({ only: id, briefs: false })
-    }
+    },
+    runCwd: (runId) => runRequest(runId)?.cwd
   })
   connections.onConnectionsChanged(() => broadcast('jarvis:connections-changed'))
   knowledge.onKnowledgeEvents({
