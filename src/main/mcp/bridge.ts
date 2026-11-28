@@ -237,7 +237,7 @@ const TOOLS: Tool[] = [
     description:
       'Set up lasting access to a service together with the user. A card in Jarvis shows the ways to connect it and asks the user for exactly what is needed: a sign-in in their browser (OAuth), or a key with the steps and a link to create one, plus the access level. Credentials go into the macOS keychain vault; you never see them. ' +
       'Well-known services (Figma, Notion, Linear, GitHub, Slack, Jira, Sentry, Vercel, Stripe, Supabase and more): pass only `service`. ' +
-      'Any other service: pass `url` with its remote MCP endpoint (Jarvis detects sign-in vs key). If it only has a REST API with keys: kind "api", `url` = the API base URL, and say where the key comes from (key_url, key_steps). A website without an API: kind "browser" and the site URL (it opens in Jarvis\'s browser so the user logs in once). ' +
+      'Any other service: pass `url` with its remote MCP endpoint (Jarvis detects sign-in vs key). If it only has a REST API with keys: kind "api", `url` = the API base URL, and say where the key comes from (key_url, key_steps). A website without an API: kind "browser" and the site URL (it opens in Jarvis\'s browser so the user logs in once; if you used the `browser` tool in this run, call browser_close first so the login window can open right away). ' +
       "New MCP tools are available from the user's next message; an API is usable at once through api_request.",
     inputSchema: {
       type: 'object',
