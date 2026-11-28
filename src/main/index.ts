@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, globalShortcut, ipcMain, session, shell, ty
 import { stat, writeFile } from 'node:fs/promises'
 import type { AddressedRequest, AgentEvent, Automation, PanelId, ProviderId, RunRequest, Settings } from '@shared/types'
 import { loadShellEnv } from './shellEnv'
+import { setAppMenu } from './appMenu'
 import * as store from './store'
 import { MODES } from './modes'
 import { route } from './classify/router'
@@ -526,6 +527,7 @@ let quitting = false
 app.whenReady().then(async () => {
   void loadShellEnv() // warm up; first run spawns a login shell
   lockDownPermissions()
+  setAppMenu(() => openPanel('settings'))
   await startBridge({
     settings: () => store.getSettings(),
     requestApproval,
