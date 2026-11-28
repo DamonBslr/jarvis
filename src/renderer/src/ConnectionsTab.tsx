@@ -26,6 +26,7 @@ function ConnectionRow({ c, onError }: { c: ConnectionStatus; onError: (msg: str
   const [busy, setBusy] = useState<string | null>(null)
   const [keyInput, setKeyInput] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [loginQueued, setLoginQueued] = useState(false)
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
     setBusy(label)
@@ -131,8 +132,19 @@ function ConnectionRow({ c, onError }: { c: ConnectionStatus; onError: (msg: str
           </button>
         )}
         {c.kind === 'browser' && (
-          <button className="ghost" disabled={!!busy} onClick={() => void run('open', () => api.connections.openBrowser(c.id))}>
-            Open to log in
+          <button
+            className="ghost"
+            disabled={!!busy}
+            title={loginQueued ? 'An agent run is using the Jarvis browser; the login window opens as soon as it is free' : undefined}
+            onClick={() =>
+              void run('open', async () => {
+                if ((await api.connections.openBrowser(c.id)) !== 'queued') return
+                setLoginQueued(true)
+                setTimeout(() => setLoginQueued(false), 60_000)
+              })
+            }
+          >
+            {loginQueued ? 'Opens when the browser is free…' : 'Open to log in'}
           </button>
         )}
         {confirmRemove ? (
@@ -199,7 +211,8 @@ function AddConnection({ onError, onDone }: { onError: (msg: string) => void; on
     try {
       if (mode === 'browser') {
         const c = await api.connections.add({ url, name: name || undefined, kind: 'browser' })
-        await api.connections.openBrowser(c.id)
+        if ((await api.connections.openBrowser(c.id)) === 'queued')
+          onError(`An agent run is using the Jarvis browser; the login window for ${c.name} opens as soon as it is free.`)
       } else if (mode === 'api') {
         await api.connections.add({
           url,

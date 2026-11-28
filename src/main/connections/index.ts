@@ -584,7 +584,7 @@ export async function removeConnection(id: string) {
 export async function openConnectionBrowser(id: string, env: NodeJS.ProcessEnv) {
   const conn = await store.getConnection(id)
   if (!conn) throw new Error('Connection not found')
-  openBrowserLogin(conn.url, env)
+  return openBrowserLogin(conn.url, env)
 }
 
 export const readAudit = store.readAudit
@@ -900,7 +900,12 @@ async function carryOut(
 
   if (plan.kind === 'browser') {
     const status = await addConnection({ url: plan.url, name, kind: 'browser', service: service?.id }, ctx.open)
-    openBrowserLogin(plan.url, ctx.env)
+    if (openBrowserLogin(plan.url, ctx.env) === 'queued')
+      return (
+        `Saved "${status.name}" as a browser login, but an agent run is using the Jarvis browser right now, so the login window for ${plan.url} ` +
+        'opens by itself as soon as that run closes it. If you used the `browser` tool earlier in this run, call browser_close now to free it. ' +
+        'Tell the user the window will pop up, then wait for them to confirm they logged in.'
+      )
     return (
       `Opened ${plan.url} in the Jarvis browser and saved "${status.name}" as a browser login. ` +
       'The user is logging in there now; wait for them to confirm. Afterwards your `browser` tool (in this and later runs) is signed in.'

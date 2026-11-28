@@ -906,7 +906,8 @@ export interface JarvisApi {
     reconnect(id: string, token?: string): Promise<ConnectionStatus>
     remove(id: string): Promise<void>
     /** Open the site in Jarvis's browser profile so you can log in. */
-    openBrowser(id: string): Promise<void>
+    /** 'queued' while an agent run is using the Jarvis browser: the window opens once it is free. */
+    openBrowser(id: string): Promise<'opened' | 'queued'>
     audit(limit?: number): Promise<ConnectionAuditEntry[]>
     onChanged(cb: () => void): () => void
   }

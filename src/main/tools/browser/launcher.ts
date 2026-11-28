@@ -6,8 +6,10 @@
  * argv: <playwright-mcp cli.js> <persistent profile dir> <comma-separated denied tools | -> [playwright args...]
  *
  * What it does:
- *  1. Profile lease. The first concurrent run takes an exclusive lease on the persistent profile (logins persist).
- *     A run that finds it busy gets a throwaway copy of the profile (same logins, changes discarded), or a fresh
+ *  1. Profile lease. A run takes an exclusive lease on the persistent profile (logins persist) when it first calls a
+ *     browser tool, not when it starts, and gives it back on browser_close. Idle runs therefore never block the user
+ *     logging in from a connect card (src/main/connections/browserLogin.ts honours the same lease). A run that finds
+ *     the profile busy restarts Playwright MCP on a throwaway copy (same logins, changes discarded), or a fresh
  *     in-memory profile if there is nothing to copy. Two Chromes never fight over one profile lock.
  *  2. Tool policy. Tools denied for this run's autonomy level are removed from tools/list and refused on tools/call
  *     (Codex has no per-call approval prompt for MCP tools, so this is the only gate there).
@@ -108,26 +110,27 @@ function cloneProfile() {
 }
 
 sweepClones()
-let leased = acquireLease()
-if (leased && chromeHolds(profile)) { releaseLease(); leased = false }
+
+// The lease is taken on the first tools/call, not at startup: Playwright MCP only starts Chrome then, and a run that
+// never browses must not keep the profile from the user (logging in from a connect card) or from other runs.
+// browser_close quits Chrome, so the lease goes back then and the next call takes it again.
+let mode = 'persistent' // 'persistent' (the real profile, leased while used) | 'clone' | 'isolated'
+let leased = false
 let clone = null
-const args = [...pwArgs]
-if (leased) {
-  args.push('--user-data-dir', profile)
-} else {
-  clone = cloneProfile()
-  if (clone) {
-    log('the Jarvis browser profile is in use by another run; using a temporary copy (logins kept, changes discarded)')
-    args.push('--user-data-dir', clone)
-  } else {
-    log('the Jarvis browser profile is in use by another run; using a fresh in-memory profile')
-    args.push('--isolated')
-  }
+
+function argsFor(m) {
+  if (m === 'persistent') return [...pwArgs, '--user-data-dir', profile]
+  if (m === 'clone') return [...pwArgs, '--user-data-dir', clone]
+  return [...pwArgs, '--isolated']
+}
+
+function takeLease() {
+  if (!acquireLease()) return false
+  if (chromeHolds(profile)) { releaseLease(); return false }
+  return true
 }
 
 // ---- 2. stdio proxy with tool policy ----------------------------------------------------------------------------
-const child = spawn(process.execPath, [cli, ...args], { stdio: ['pipe', 'pipe', 'inherit'], env: process.env })
-
 function eachLine(stream, onLine) {
   let buf = ''
   stream.setEncoding('utf8')
@@ -145,13 +148,68 @@ function eachLine(stream, onLine) {
   stream.on('end', () => { if (buf.trim()) onLine(buf); buf = '' })
 }
 
+const REINIT_ID = 'jarvis-launcher-reinit'
 const listIds = new Set()
+const closeIds = new Set()
 const toClient = (line) => process.stdout.write(line + '\n')
+let initLine = null // the client's initialize request, replayed to a restarted Playwright MCP
+let initializedLine = null
+let switching = false
+const held = [] // client messages that wait while Playwright MCP restarts
+
+function startChild(m) {
+  const c = spawn(process.execPath, [cli, ...argsFor(m)], { stdio: ['pipe', 'pipe', 'inherit'], env: process.env })
+  c.stdin.on('error', () => {})
+  c.on('error', (e) => { if (c !== child) return; log('failed to start Playwright MCP: ' + e.message); cleanup(); process.exit(1) })
+  c.on('exit', (code, signal) => { if (c !== child) return; cleanup(); process.exit(code == null ? (signal ? 1 : 0) : code) })
+  eachLine(c.stdout, (line) => { if (c === child) fromChild(line) })
+  return c
+}
+
+let child = startChild(mode)
+
+// The real profile is busy (a login window, or another run's Chrome): restart Playwright MCP on a throwaway copy
+// (same logins, changes discarded) or a fresh in-memory profile, and replay the MCP handshake to it.
+function switchToCopy() {
+  const old = child
+  clone = cloneProfile()
+  mode = clone ? 'clone' : 'isolated'
+  log(clone
+    ? 'the Jarvis browser profile is in use; using a temporary copy (logins kept, changes discarded)'
+    : 'the Jarvis browser profile is in use; using a fresh in-memory profile')
+  switching = true
+  child = startChild(mode)
+  old.stdin.end()
+  setTimeout(() => old.kill('SIGTERM'), 5000).unref()
+  if (!initLine) return finishSwitch()
+  const init = JSON.parse(initLine)
+  init.id = REINIT_ID
+  child.stdin.write(JSON.stringify(init) + '\n')
+}
+
+function finishSwitch() {
+  switching = false
+  if (initializedLine) child.stdin.write(initializedLine + '\n')
+  while (held.length && !switching) route(...held.shift())
+}
+
+function route(line, msg) {
+  if (switching) { held.push([line, msg]); return }
+  const call = msg && msg.id != null && msg.method === 'tools/call'
+  if (call && mode === 'persistent' && !leased) {
+    leased = takeLease()
+    if (!leased) { held.push([line, msg]); return switchToCopy() }
+  }
+  if (msg && msg.id != null && msg.method === 'tools/list') listIds.add(msg.id)
+  if (call && leased && msg.params && msg.params.name === 'browser_close') closeIds.add(msg.id)
+  child.stdin.write(line + '\n')
+}
 
 eachLine(process.stdin, (line) => {
   let msg = null
   try { msg = JSON.parse(line) } catch {}
-  if (msg && msg.id != null && msg.method === 'tools/list') listIds.add(msg.id)
+  if (msg && msg.method === 'initialize' && msg.id != null) initLine = line
+  if (msg && msg.method === 'notifications/initialized') initializedLine = line
   if (msg && msg.id != null && msg.method === 'tools/call' && msg.params && deny.has(msg.params.name)) {
     toClient(JSON.stringify({
       jsonrpc: '2.0',
@@ -160,24 +218,26 @@ eachLine(process.stdin, (line) => {
     }))
     return
   }
-  child.stdin.write(line + '\n')
+  route(line, msg)
 })
 
-eachLine(child.stdout, (line) => {
-  if (listIds.size && deny.size && line.length < 4e6) {
-    try {
-      const msg = JSON.parse(line)
-      if (msg && listIds.has(msg.id)) {
-        listIds.delete(msg.id)
-        if (msg.result && Array.isArray(msg.result.tools)) {
-          msg.result.tools = msg.result.tools.filter((t) => !deny.has(t.name))
-          return toClient(JSON.stringify(msg))
-        }
-      }
-    } catch {}
+function fromChild(line) {
+  const watching = switching || closeIds.size || (listIds.size && deny.size)
+  if (!watching || line.length >= 4e6) return toClient(line)
+  let msg = null
+  try { msg = JSON.parse(line) } catch {}
+  if (!msg || msg.id == null) return toClient(line)
+  if (msg.id === REINIT_ID) return finishSwitch()
+  if (closeIds.delete(msg.id) && !msg.error && !(msg.result && msg.result.isError) && leased) {
+    releaseLease()
+    leased = false
+  }
+  if (listIds.delete(msg.id) && deny.size && msg.result && Array.isArray(msg.result.tools)) {
+    msg.result.tools = msg.result.tools.filter((t) => !deny.has(t.name))
+    return toClient(JSON.stringify(msg))
   }
   toClient(line)
-})
+}
 
 // ---- 3. lifecycle -----------------------------------------------------------------------------------------------
 let cleaned = false
@@ -201,9 +261,6 @@ function stop() {
 
 process.stdin.on('end', stop)
 process.stdout.on('error', stop)
-child.stdin.on('error', () => {})
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, stop)
-child.on('error', (e) => { log('failed to start Playwright MCP: ' + e.message); cleanup(); process.exit(1) })
-child.on('exit', (code, signal) => { cleanup(); process.exit(code == null ? (signal ? 1 : 0) : code) })
 process.on('exit', cleanup)
 `
