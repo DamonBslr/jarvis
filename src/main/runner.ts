@@ -13,6 +13,7 @@ import { learnFromTurn } from './memory/learn'
 import { bridgeLaunch, respondApproval } from './mcp/server'
 import { forgetRunSecrets } from './mcp/runSecrets'
 import { collectTools } from './tools'
+import { getMain } from './windows'
 import { languageInstruction, languageOf } from '@shared/language'
 import { VOICE_REPLY_STYLE } from '@shared/chat'
 
@@ -65,11 +66,30 @@ export async function providerStatuses() {
 const runs = new Map<string, RunHandle>()
 /** Every run from the moment it is requested until it ends (incl. setup), so callers can see which chats are busy. */
 const requests = new Map<string, RunRequest>()
-/** Who sees approval popups for a run. null = nobody (automations), so prompts are denied. */
-const owners = new Map<string, WebContents | null>()
-/** Open approval requests: requestId -> runId (so ending a run denies its pending prompts). */
-const openApprovals = new Map<string, string>()
+/**
+ * Who answers approval popups for a run: the window that started it, the phone (REMOTE_OWNER, answered from
+ * Jarvis Remote or the main window), or null = nobody (automations), so prompts are denied.
+ */
+export type RunOwner = WebContents | typeof REMOTE_OWNER | null
+export const REMOTE_OWNER = 'remote' as const
+const owners = new Map<string, RunOwner>()
+/** Open approval requests (so ending a run denies its pending prompts, and a phone can list them). */
+const openApprovals = new Map<string, ApprovalRequest>()
 const listeners = new Set<(active: number) => void>()
+
+export interface ApprovalListener {
+  /** fromPhone: the run was started on the phone (otherwise on this Mac). */
+  opened(req: ApprovalRequest, fromPhone: boolean): void
+  closed(requestId: string): void
+}
+const approvalListeners = new Set<ApprovalListener>()
+export function onApprovals(l: ApprovalListener) {
+  approvalListeners.add(l)
+}
+/** Approval requests still waiting for an answer, for runs someone can answer. */
+export const pendingApprovals = () => [...openApprovals.values()]
+/** The run working in this chat right now, if any. */
+export const runIdForConv = (convId: string) => [...requests.values()].find((r) => r.convId === convId)?.runId
 
 export const activeRuns = () => runs.size
 /** The request behind a live run (the agent's chat, workspace and autonomy), for tools acting on its behalf. */
@@ -91,7 +111,7 @@ export interface RunSink {
 }
 
 /** Everything before the CLI starts: workspace check, memory, language, tools. Throws to fail the run. */
-async function prepare(req: RunRequest, send: (ev: AgentEvent) => void, owner: WebContents | null) {
+async function prepare(req: RunRequest, send: (ev: AgentEvent) => void, owner: RunOwner) {
   const dirOk = await stat(req.cwd).then((s) => s.isDirectory(), () => false)
   if (!dirOk) throw new Error(`Workspace folder not found: ${req.cwd}`)
 
@@ -148,7 +168,7 @@ async function prepare(req: RunRequest, send: (ev: AgentEvent) => void, owner: W
   return { req, env, settings }
 }
 
-export async function startRun(req: RunRequest, sink: RunSink, owner: WebContents | null): Promise<void> {
+export async function startRun(req: RunRequest, sink: RunSink, owner: RunOwner): Promise<void> {
   const provider = providers[req.provider]
   const send = sink.emit
   if (!provider) {
@@ -189,11 +209,8 @@ export async function startRun(req: RunRequest, sink: RunSink, owner: WebContent
     requests.delete(req.runId)
     owners.delete(req.runId)
     notify()
-    for (const [reqId, rId] of openApprovals) {
-      if (rId === req.runId) {
-        openApprovals.delete(reqId)
-        respondApproval(reqId, { behavior: 'deny', message: 'Run ended' })
-      }
+    for (const [reqId, open] of openApprovals) {
+      if (open.runId === req.runId) answerApproval(reqId, { behavior: 'deny', message: 'Run ended' })
     }
     forgetRunSecrets(req.runId)
     sink.finished?.(answer, failed)
@@ -214,15 +231,21 @@ export function cancelAll() {
   for (const r of runs.values()) r.cancel()
 }
 
-/** Bridge callback: show the popup in whichever window started the run. */
+/** Bridge callback: show the popup in whichever window started the run (and on paired phones). */
 export function requestApproval(req: ApprovalRequest) {
   const owner = owners.get(req.runId)
-  if (!owner || owner.isDestroyed()) {
+  const remote = owner === REMOTE_OWNER
+  if (!owner || (!remote && owner.isDestroyed())) {
     return respondApproval(req.requestId, { behavior: 'deny', message: 'Nobody is around to approve this' })
   }
-  openApprovals.set(req.requestId, req.runId)
-  owner.send('jarvis:approval', req)
-  const win = BrowserWindow.fromWebContents(owner)
+  openApprovals.set(req.requestId, req)
+  for (const l of approvalListeners) l.opened(req, remote)
+  // A phone's run also asks in the main window, if one is open: whoever answers first wins.
+  const target = remote ? getMain()?.webContents : owner
+  if (!target || target.isDestroyed()) return
+  target.send('jarvis:approval', req)
+  if (remote) return
+  const win = BrowserWindow.fromWebContents(target)
   if (win && !win.isVisible()) win.show()
   if (win && !win.isFocused()) {
     if (process.platform === 'darwin') app.dock?.bounce('informational')
@@ -230,7 +253,9 @@ export function requestApproval(req: ApprovalRequest) {
   }
 }
 
+/** Answer once; later answers (the other device, a timeout) are ignored. */
 export function answerApproval(requestId: string, decision: Parameters<typeof respondApproval>[1]) {
-  openApprovals.delete(requestId)
+  const had = openApprovals.delete(requestId)
   respondApproval(requestId, decision)
+  if (had) for (const l of approvalListeners) l.closed(requestId)
 }

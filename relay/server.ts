@@ -11,6 +11,15 @@
 // - The client authenticates with RELAY_SECRET (Authorization: Bearer …). One client at a time.
 // - Never logs payloads, tokens or URLs with tokens.
 //
+// Jarvis Remote (the iPhone app) rides on the same relay when the phone can't reach the Mac directly:
+//
+//   phone ──POST /remote/<deviceId>/send──▶ relay ──SSE /client/remote/events──▶ Jarvis
+//   phone ◀──SSE /remote/<deviceId>/events── relay ◀──POST /client/remote/send── Jarvis
+//
+// Messages are end-to-end encrypted between phone and Mac (AES-GCM, key from the pairing QR code); the relay
+// sees opaque envelopes, keeps nothing on disk and drops what it can't deliver. Phones authenticate with a
+// device token whose sha256 Jarvis registers (PUT /client/remote/devices).
+//
 // Zero dependencies; runs with Node >= 23.6 directly (type stripping): node server.ts
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
@@ -67,6 +76,9 @@ const hooks = new Map<string, Buffer>()
 let queue: Delivery[] = []
 let queueBytes = 0
 
+/** Jarvis Remote: deviceId -> sha256(device token). */
+const devices = new Map<string, Buffer>()
+const devicesFile = () => join(DATA_DIR, 'remote-devices.json')
 const hooksFile = () => join(DATA_DIR, 'hooks.json')
 const queueFile = () => join(DATA_DIR, 'queue.json')
 
@@ -78,6 +90,11 @@ async function load() {
     /* first start */
   }
   try {
+    for (const d of JSON.parse(await readFile(devicesFile(), 'utf8')) as Hook[]) devices.set(d.id, Buffer.from(d.tokenSha256, 'hex'))
+  } catch {
+    /* none yet */
+  }
+  try {
     queue = JSON.parse(await readFile(queueFile(), 'utf8')) as Delivery[]
   } catch {
     queue = []
@@ -86,12 +103,14 @@ async function load() {
 }
 
 let writes: Promise<void> = Promise.resolve()
-function persist(which: 'hooks' | 'queue'): Promise<void> {
+function persist(which: 'hooks' | 'queue' | 'devices'): Promise<void> {
   const data =
     which === 'hooks'
       ? JSON.stringify([...hooks].map(([id, h]) => ({ id, tokenSha256: h.toString('hex') })))
-      : JSON.stringify(queue)
-  const path = which === 'hooks' ? hooksFile() : queueFile()
+      : which === 'devices'
+        ? JSON.stringify([...devices].map(([id, h]) => ({ id, tokenSha256: h.toString('hex') })))
+        : JSON.stringify(queue)
+  const path = which === 'hooks' ? hooksFile() : which === 'devices' ? devicesFile() : queueFile()
   writes = writes
     .then(async () => {
       const tmp = `${path}.${process.pid}.tmp`
@@ -275,6 +294,147 @@ function openStream(req: IncomingMessage, res: ServerResponse) {
   res.on('close', close)
 }
 
+// ---- Jarvis Remote ------------------------------------------------------------------
+
+const REMOTE_MAX_BODY = num(env.REMOTE_MAX_BODY_BYTES, 4 * 1024 * 1024)
+const REMOTE_RATE_PER_MIN = num(env.REMOTE_RATE_LIMIT_PER_MIN, 600)
+const DEVICE_ID = /^[A-Za-z0-9_-]{8,64}$/
+
+interface Stream {
+  res: ServerResponse
+  ping: NodeJS.Timeout
+}
+/** Jarvis's remote stream (one at a time, newest wins) and one stream per phone. */
+let host: Stream | null = null
+const phones = new Map<string, Stream>()
+
+function sse(req: IncomingMessage, res: ServerResponse): Stream {
+  req.socket.setTimeout(0)
+  req.socket.setNoDelay(true)
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-store, no-transform',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no'
+  })
+  return { res, ping: setInterval(() => res.write(': ping\n\n'), PING_MS) }
+}
+
+function endStream(s: Stream | null | undefined) {
+  if (!s) return
+  clearInterval(s.ping)
+  s.res.end()
+}
+
+function toHost(event: string, data: unknown) {
+  host?.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+}
+
+function deviceOk(deviceId: string, req: IncomingMessage): boolean {
+  const m = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ''))
+  const want = devices.get(deviceId)
+  const ok = timingSafeEqual(sha256(m?.[1] ?? ''), want ?? DUMMY)
+  return ok && !!want && !!m
+}
+
+/** Envelopes from {"data": "…"} or {"items": ["…"]}; anything else is dropped. */
+function envelopes(body: any): string[] {
+  const list = Array.isArray(body?.items) ? body.items : typeof body?.data === 'string' ? [body.data] : []
+  return list.filter((x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9+/=]+$/.test(x)).slice(0, 500)
+}
+
+async function readRemote(req: IncomingMessage): Promise<any> {
+  const raw = await readBody(req, REMOTE_MAX_BODY)
+  return raw.length ? JSON.parse(raw.toString('utf8')) : {}
+}
+
+async function handleRemoteHost(req: IncomingMessage, res: ServerResponse, path: string) {
+  if (path === '/client/remote/events' && req.method === 'GET') {
+    endStream(host)
+    const s = sse(req, res)
+    host = s
+    s.res.write(`retry: 5000\nevent: hello\ndata: ${JSON.stringify({ online: [...phones.keys()] })}\n\n`)
+    console.log(`remote: Jarvis connected (${phones.size} phone(s) online)`)
+    const close = () => {
+      clearInterval(s.ping)
+      if (host === s) host = null
+    }
+    req.on('close', close)
+    res.on('close', close)
+    return
+  }
+  if (path === '/client/remote/devices' && req.method === 'PUT') {
+    const body = await readJson(req)
+    const list = Array.isArray(body?.devices) ? (body.devices as Hook[]) : null
+    if (!list || list.length > 100) return send(res, 400, { error: 'devices: array of {id, tokenSha256}, at most 100' })
+    const next = new Map<string, Buffer>()
+    for (const d of list) {
+      if (!DEVICE_ID.test(String(d?.id)) || !/^[0-9a-f]{64}$/.test(String(d?.tokenSha256))) return send(res, 400, { error: 'invalid device entry' })
+      next.set(d.id, Buffer.from(d.tokenSha256, 'hex'))
+    }
+    devices.clear()
+    for (const [k, v] of next) devices.set(k, v)
+    // Revoked phones lose their stream right away.
+    for (const [id, s] of phones) {
+      if (!devices.has(id)) {
+        endStream(s)
+        phones.delete(id)
+      }
+    }
+    await persist('devices')
+    return send(res, 200, { ok: true, devices: devices.size })
+  }
+  if (path === '/client/remote/send' && req.method === 'POST') {
+    const body = await readRemote(req)
+    const to = String(body?.to ?? '')
+    const s = phones.get(to)
+    const items = envelopes(body)
+    if (s) for (const e of items) s.res.write(`data: ${e}\n\n`)
+    return send(res, 200, { ok: true, delivered: s ? items.length : 0 })
+  }
+  return send(res, 404, { error: 'not found' })
+}
+
+async function handleRemotePhone(req: IncomingMessage, res: ServerResponse, deviceId: string, what: string, ip: string) {
+  if (!DEVICE_ID.test(deviceId) || !deviceOk(deviceId, req)) {
+    req.resume()
+    if (limited(`auth:${ip}`, AUTH_FAIL_PER_MIN)) return send(res, 429, { error: 'rate limited' }, { 'retry-after': '60' })
+    return send(res, 401, { error: 'unauthorized' }, { 'www-authenticate': 'Bearer' })
+  }
+  if (what === 'events' && req.method === 'GET') {
+    endStream(phones.get(deviceId))
+    const s = sse(req, res)
+    phones.set(deviceId, s)
+    s.res.write(`retry: 3000\n: hello\n\n`)
+    toHost('presence', { id: deviceId, online: true })
+    const close = () => {
+      clearInterval(s.ping)
+      if (phones.get(deviceId) === s) {
+        phones.delete(deviceId)
+        toHost('presence', { id: deviceId, online: false })
+      }
+    }
+    req.on('close', close)
+    res.on('close', close)
+    return
+  }
+  if (what === 'send' && req.method === 'POST') {
+    if (limited(`dev:${deviceId}`, REMOTE_RATE_PER_MIN)) return send(res, 429, { error: 'rate limited' }, { 'retry-after': '10' })
+    let body: any
+    try {
+      body = await readRemote(req)
+    } catch (err) {
+      if (err instanceof TooLarge) return send(res, 413, { error: 'too large' }, { connection: 'close' })
+      throw err
+    }
+    if (!host) return send(res, 503, { error: 'Jarvis is offline (is the Mac awake?)' })
+    const items = envelopes(body)
+    if (items.length) toHost('msg', { from: deviceId, items })
+    return send(res, 202, { ok: true })
+  }
+  return send(res, 405, { error: 'method not allowed' })
+}
+
 // ---- routes -------------------------------------------------------------------
 
 async function handleHook(req: IncomingMessage, res: ServerResponse, hookId: string, token: string, query: URLSearchParams) {
@@ -320,6 +480,7 @@ async function handleHook(req: IncomingMessage, res: ServerResponse, hookId: str
 }
 
 async function handleClient(req: IncomingMessage, res: ServerResponse, path: string) {
+  if (path.startsWith('/client/remote/')) return handleRemoteHost(req, res, path)
   if (path === '/client/events' && req.method === 'GET') return openStream(req, res)
   if (path === '/client/hooks' && req.method === 'PUT') {
     const body = await readJson(req)
@@ -368,6 +529,9 @@ const server = createServer(async (req, res) => {
       return await handleHook(req, res, hookId, token, url.searchParams)
     }
 
+    const phone = /^\/remote\/([^/]+)\/(events|send)\/?$/.exec(path)
+    if (phone) return await handleRemotePhone(req, res, phone[1], phone[2], ip)
+
     if (path.startsWith('/client/')) {
       if (!authed(req)) {
         req.resume()
@@ -401,6 +565,8 @@ server.listen(PORT, HOST, listening(HOST))
 const stop = () => {
   console.log('shutting down')
   if (client) client.res.end()
+  endStream(host)
+  for (const s of phones.values()) endStream(s)
   server.close()
   void writes.finally(() => process.exit(0))
   setTimeout(() => process.exit(0), 3000).unref()

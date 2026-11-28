@@ -115,7 +115,7 @@ export function normalizeRelayUrl(raw: string): string {
   return s
 }
 
-async function relayConfig(): Promise<{ url: string; secret: string } | null> {
+export async function relayConfig(): Promise<{ url: string; secret: string } | null> {
   const s = await store.getSettings()
   let url = ''
   try {
@@ -271,7 +271,7 @@ function friendly(err: unknown): string {
   return e?.message ?? String(err)
 }
 
-async function readEvents(body: ReadableStream<Uint8Array>, alive: () => void, onEvent: (event: string, data: string) => void) {
+export async function readEvents(body: ReadableStream<Uint8Array>, alive: () => void, onEvent: (event: string, data: string) => void) {
   const dec = new TextDecoder()
   let buf = ''
   for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {

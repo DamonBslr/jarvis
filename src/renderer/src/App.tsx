@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   ApprovalDecision,
+  AutomationRunEvent,
+  RemoteRunEvent,
   AutomationView,
   ApprovalRequest,
   LinearIssue,
@@ -347,7 +349,8 @@ export function App() {
         return n
       })
     }
-    return api.automations.onRun((ev) => {
+    // Automations and Jarvis Remote (the phone) both run in main and save the chat themselves.
+    const show = (ev: AutomationRunEvent | RemoteRunEvent) => {
       if (ev.phase === 'end') return clear(ev.runId, ev.convId)
       const run: ActiveRun = { runId: ev.runId, convId: ev.conv.id, msgId: ev.msgId, provider: ev.provider, remote: true }
       runsByRunId.current.set(ev.runId, run)
@@ -357,8 +360,13 @@ export function App() {
       setConvs((prev) =>
         prev.some((c) => c.id === ev.conv.id) ? prev.map((c) => (c.id === ev.conv.id ? ev.conv : c)) : [ev.conv, ...prev]
       )
-    })
+    }
+    const offs = [api.automations.onRun(show), api.onRemoteRun(show)]
+    return () => offs.forEach((o) => o())
   }, [])
+
+  // Answered on the phone (or the run ended): drop it from the queue here.
+  useEffect(() => api.onApprovalClosed((id) => setApprovals((q) => q.filter((r) => r.requestId !== id))), [])
 
   // Automations, for the chat header chip and sidebar marks.
   useEffect(() => {

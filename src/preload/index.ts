@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AgentEvent, ApprovalRequest, AutomationRunEvent, JarvisApi, LearnedEvent, PanelId, Settings, SyncProgress, UpdateState, VoiceProgress, WebhookRelayStatus } from '@shared/types'
+import type { AgentEvent, ApprovalRequest, AutomationRunEvent, JarvisApi, LearnedEvent, PanelId, RemoteRunEvent, Settings, SyncProgress, UpdateState, VoiceProgress, WebhookRelayStatus } from '@shared/types'
+import type { RemoteStatus } from '@shared/remote'
 
 function subscribe<T extends unknown[]>(channel: string, cb: (...args: T) => void) {
   const listener = (_: unknown, ...args: unknown[]) => cb(...(args as T))
@@ -18,6 +19,15 @@ const api: JarvisApi = {
   route: (prompt, fallback) => ipcRenderer.invoke('route', prompt, fallback),
   onApproval: (cb) => subscribe<[ApprovalRequest]>('jarvis:approval', cb),
   respondApproval: (id, decision) => ipcRenderer.invoke('approval:respond', id, decision),
+  onApprovalClosed: (cb) => subscribe<[string]>('jarvis:approval-closed', cb),
+  onRemoteRun: (cb) => subscribe<[RemoteRunEvent]>('jarvis:remote-run', cb),
+  remote: {
+    status: () => ipcRenderer.invoke('remote:status'),
+    setEnabled: (on) => ipcRenderer.invoke('remote:setEnabled', on),
+    pair: () => ipcRenderer.invoke('remote:pair'),
+    revoke: (id) => ipcRenderer.invoke('remote:revoke', id),
+    onStatus: (cb) => subscribe<[RemoteStatus]>('jarvis:remote-status', cb)
+  },
   openExternal: (url) => ipcRenderer.invoke('openExternal', url),
   git: {
     status: (cwd) => ipcRenderer.invoke('git:status', cwd),

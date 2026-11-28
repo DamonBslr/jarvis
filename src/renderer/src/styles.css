@@ -6747,3 +6747,62 @@ html.is-quick .approval.connect {
   outline: 1.5px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* settings: Jarvis Remote (phone pairing) */
+.phone-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.phone-row .auto-dot {
+  flex: none;
+}
+.phone-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.phone-row-text small {
+  color: var(--muted);
+}
+.phone-pair {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.phone-qr {
+  flex: none;
+  width: 196px;
+  height: 196px;
+  padding: 6px;
+  border-radius: 10px;
+  background: #fff;
+}
+.phone-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.phone-pair-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.phone-pair-title {
+  font-size: 14px;
+  color: var(--text);
+}
+.phone-pair-text ol {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

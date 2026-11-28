@@ -279,7 +279,22 @@ RELAY_SECRET=… DATA_DIR=./data node relay/server.ts
 
 On **Coolify**: new application from this Git repository, build pack *Dockerfile*, base directory `/relay`, port 8080, your domain (e.g. `https://relay.example.com`) with a DNS A record pointing at the server, a persistent volume at `/data`, and `RELAY_SECRET` as a secret env var. Then in Jarvis: Settings → Tools → Webhook relay → URL `https://relay.example.com` and the same secret; the status turns *Connected*.
 
-The relay only sees requests for registered hooks, keeps them until Jarvis acks, and logs ids and sizes only (never payloads, tokens or URLs). One Jarvis connects at a time; a newer connection replaces the older one. Endpoints: `POST|PUT|PATCH|GET /hooks/<id>/<token>`, `GET /healthz`, and for Jarvis (`Authorization: Bearer <secret>`) `PUT /client/hooks`, `GET /client/events`, `POST /client/ack`, `GET /client/status`.
+The same relay carries Jarvis Remote when the phone can't reach the Mac directly (redeploy it after updating Jarvis to get the `/remote/*` endpoints). It keeps nothing but the allowed devices' token hashes (`remote-devices.json`); messages are end-to-end encrypted and dropped when the other side is offline. `REMOTE_MAX_BODY_BYTES` (4 MB) and `REMOTE_RATE_LIMIT_PER_MIN` (600 per phone) tune it.
+
+The relay only sees requests for registered hooks, keeps them until Jarvis acks, and logs ids and sizes only (never payloads, tokens or URLs). One Jarvis connects at a time; a newer connection replaces the older one. Endpoints: `POST|PUT|PATCH|GET /hooks/<id>/<token>`, `GET /healthz`, and for Jarvis (`Authorization: Bearer <secret>`) `PUT /client/hooks`, `GET /client/events`, `POST /client/ack`, `GET /client/status`, `GET /client/remote/events`, `PUT /client/remote/devices`, `POST /client/remote/send`; for phones (`Authorization: Bearer <device token>`) `GET /remote/<deviceId>/events`, `POST /remote/<deviceId>/send`.
+
+## Jarvis Remote (iPhone app)
+
+`ios/` is a native SwiftUI app for continuing your work away from the Mac, like T3 Code's mobile app: every chat (from the window, the quick bar, automations or the phone), live streaming of runs started anywhere, new messages and new chats in any of your folders, stop, rename/delete, and the same approvals, questions (`ask_user`), input requests (secrets go to the Mac's keychain, never the agent) and connect cards the Mac shows. Whichever device answers first wins; the other one closes its prompt.
+
+- **Pair**: Settings → Phone → *Pair iPhone* shows a QR code (`jarvis://pair?…`, valid once for 10 minutes). Scan it in the app or with the Camera app. *Remove* in the same list locks a phone out at once (Mac and relay).
+- **Reaching the Mac**: the app tries the Mac's own addresses first (port 7717: `<name>.local`, LAN IPs and a Tailscale IP if you have one, refreshed on every connect), then the webhook relay if it's configured (Settings → Tools). With the relay or Tailscale it works from anywhere.
+- **Security**: every message is end-to-end encrypted with AES-256-GCM using a per-phone key from the QR code; the AAD binds it to the device and direction, requests carry a timestamp and id (replays and stale requests are dropped). The phone authenticates to the Mac's server and the relay with an HMAC of that key; the relay only forwards sealed envelopes, stores nothing about them and can't read or forge them. Keys live in the Mac's keychain-backed secrets and the iPhone Keychain (this device only).
+- **Runs from the phone** run in the main process like automations, stream into any open Jarvis window, and get a hint that the user is on a phone (compact answers, no reliance on the Mac's screen).
+
+Build it: `brew install xcodegen`, then `cd ios && xcodegen generate && open JarvisRemote.xcodeproj` (or use the checked-in project), pick your team under Signing, and run on your iPhone. `pnpm build && node scripts/remote-demo.mts` starts a throwaway Mac side with sample chats and prints a pairing link, for trying the app in the simulator without your real Jarvis (`open -a Simulator` and paste the link in the app).
+
+Protocol (`src/shared/remote.ts`): `GET <base>/remote/<deviceId>/events` (SSE, one envelope per `data:` line) and `POST <base>/remote/<deviceId>/send` (`{"data": envelope}`), where base is the Mac (`http://…:7717`) or the relay. Requests: `hello`, `conversations.list|get|update|delete`, `send`, `cancel`, `approvals.pending`, `approval.respond`; events: `run.start|event|end` (per-run `seq`, so a snapshot and the stream line up), `convs.changed`, `approval`, `approval.closed`.
 
 ## Packaging + auto-update
 
@@ -300,6 +315,7 @@ pnpm build && node scripts/automations-e2e.mts                        # automati
 pnpm build && node scripts/webhooks-e2e.mts                           # local relay + relay client + a real webhook-triggered run
 npx tsx scripts/onboarding-test.mts [--live]                          # service catalog, API request targets, question forms (+ probe every endpoint)
 pnpm build && node scripts/onboarding-e2e.mts                         # ask_user, connect cards, REST API connections in Electron
+pnpm build && node scripts/remote-e2e.mts                             # Jarvis Remote: pairing, direct + relay, a real run, approvals, revoke
 JARVIS_DB_DIR=$(mktemp -d) npx tsx scripts/knowledge-test.mts [--github] [--brief]  # discovery, sync, loops, recall on this Mac's data
 ```
 
@@ -312,6 +328,7 @@ src/main/            Electron main: IPC + boot (index.ts)
   tray.ts            menu-bar icon and menu
   voice.ts           whisper.cpp transcription, model download/install, Kokoro (English) + Piper (German) voices + macOS speech
   automations.ts     scheduler, runs into chats, data gatherers, automation_* agent tools
+  remote/            Jarvis Remote: index.ts (requests, live runs, approvals), transport.ts (local server + relay), devices.ts, crypto.ts
   webhooks.ts        relay client (register hooks, SSE, acks), webhook run queue; webhookCore.ts: signature/filter/dedupe decisions
   updater.ts         electron-updater wiring
   providers/         one adapter per engine -> normalized AgentEvent stream
@@ -332,7 +349,8 @@ src/renderer/src/QuickBar.tsx, voice.ts   quick bar UI; mic capture, VAD, WAV, w
 resources/           tray icons + install-whisper.sh (shipped as extraResources)
 assets/, build/      icon sources (pnpm icons) + builder resources/entitlements
 scripts/smoke.ts     headless adapter test: bun scripts/smoke.ts codex "prompt"
-relay/               public webhook relay (server.ts + Dockerfile), deployed separately
+relay/               public relay for webhooks + Jarvis Remote (server.ts + Dockerfile), deployed separately
+ios/                 Jarvis Remote iPhone app (SwiftUI; project.yml for XcodeGen)
 ```
 
 ## Notes

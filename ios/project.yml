@@ -1,0 +1,47 @@
+name: JarvisRemote
+options:
+  bundleIdPrefix: de.damonbasler
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    DEVELOPMENT_TEAM: 9B4Y38J5SL
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  JarvisRemote:
+    type: application
+    platform: iOS
+    sources:
+      - path: JarvisRemote
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.damonbasler.jarvis.remote
+        PRODUCT_NAME: Jarvis
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Jarvis
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_NSCameraUsageDescription: Scan the pairing code Jarvis shows on your Mac.
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Jarvis connects straight to your Mac when you're on the same network.
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+    info:
+      path: JarvisRemote/Info.plist
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: de.damonbasler.jarvis.remote.pair
+            CFBundleURLSchemes: [jarvis]
+        # The Mac's own server speaks plain HTTP on your network or tailnet. Every message on it is
+        # end-to-end encrypted (AES-GCM, key from the pairing code), so the transport doesn't need TLS.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        ITSAppUsesNonExemptEncryption: false
