@@ -89,22 +89,22 @@ export function PhoneTab() {
           </div>
         </label>
         {st.enabled && (
-          <div className="relay-status">
-            <span className={`auto-dot ${st.listening ? 'ok' : st.error ? 'err' : 'running'}`} />
-            <span>{st.listening ? `Listening on ${st.addresses.length ? st.addresses.join(', ') : `port ${st.port}`}` : (st.error ?? 'Starting…')}</span>
-          </div>
-        )}
-        {st.enabled && (
-          <div className="relay-status">
-            <span className={`auto-dot ${st.relay.state === 'connected' ? 'ok' : st.relay.state === 'error' ? 'err' : st.relay.state === 'connecting' ? 'running' : 'idle'}`} />
-            <span>{relayText}</span>
+          <div className="phone-status">
+            <div className="relay-status">
+              <span className={`auto-dot ${st.listening ? 'ok' : st.error ? 'err' : 'running'}`} />
+              <span>{st.listening ? `Listening on ${st.addresses.length ? st.addresses.join(', ') : `port ${st.port}`}` : (st.error ?? 'Starting…')}</span>
+            </div>
+            <div className="relay-status">
+              <span className={`auto-dot ${st.relay.state === 'connected' ? 'ok' : st.relay.state === 'error' ? 'err' : st.relay.state === 'connecting' ? 'running' : 'idle'}`} />
+              <span>{relayText}</span>
+            </div>
           </div>
         )}
       </div>
 
       <h3 className="settings-section">Phones</h3>
       <div className="form-group">
-        {paired.length === 0 && !pairing && <small className="wb-dim">No phone paired yet.</small>}
+        {paired.length === 0 && !pairing && <small className="phone-empty">No phone paired yet.</small>}
         {paired.map((d) => (
           <div key={d.id} className="phone-row">
             <span className={`auto-dot ${d.online ? 'ok' : 'idle'}`} />
@@ -153,7 +153,7 @@ export function PhoneTab() {
           </div>
         )}
         {(!pairing || expired || pairedNow) && (
-          <div>
+          <div className="phone-actions">
             <button className="ghost" disabled={busy} onClick={() => void run(async () => setPairing(await api.remote.pair()))}>
               {paired.length ? 'Pair another phone' : 'Pair iPhone'}
             </button>
