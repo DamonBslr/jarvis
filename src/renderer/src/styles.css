@@ -6218,6 +6218,9 @@ textarea.auto-prompt {
   display: block;
   padding: 8px 14px 0;
 }
+.form-group > .phone-actions + .error-inline {
+  padding: 0 14px 12px;
+}
 .form-group > .relay-status {
   padding: 12px 14px;
 }
@@ -6749,12 +6752,36 @@ html.is-quick .approval.connect {
 }
 
 /* settings: Jarvis Remote (phone pairing) */
+.phone-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
 .phone-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 0;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--line-soft);
+}
+.phone-row-text > div {
+  font-size: 13px;
+  color: var(--text);
+}
+.phone-empty {
+  display: block;
+  padding: 12px 14px 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.form-group > .phone-pair {
+  margin: 12px 14px 0;
+}
+.phone-actions {
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px;
 }
 .phone-row .auto-dot {
   flex: none;
@@ -6764,6 +6791,9 @@ html.is-quick .approval.connect {
   min-width: 0;
 }
 .phone-row-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
   color: var(--muted);
 }
 .phone-pair {
