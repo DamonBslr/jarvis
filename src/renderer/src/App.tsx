@@ -8,6 +8,7 @@ import type {
   ChatMessage,
   Conversation,
   Mode,
+  ProjectCandidate,
   ProviderId,
   ProviderStatus,
   RunRequest,
@@ -16,7 +17,7 @@ import type {
 import { MessageView } from './MessageView'
 import { SettingsPanel } from './SettingsPanel'
 import { MemoryPanel } from './MemoryPanel'
-import { ApprovalDialog } from './ApprovalDialog'
+import { ApprovalDialog, dockable } from './ApprovalDialog'
 import { Workbench } from './Workbench'
 import { AutomationsPanel, describeSchedule, type AutomationIntent, type ChatRef } from './AutomationsPanel'
 import { ProjectsPanel } from './ProjectsPanel'
@@ -54,6 +55,27 @@ function ticketPrompt(issue: LinearIssue): string {
     `4. Implement, run the project's tests/lint, and commit with conventional commits referencing ${issue.identifier}.`,
     `5. When it works, push and open a PR with gh whose body links ${issue.url}. Print the PR URL.`
   ].join('\n')
+}
+
+/** Below this many memories Jarvis barely knows the user, and offers to ask. */
+const THIN_PROFILE = 6
+
+/** Opening turn of the get-to-know-you chat: what Jarvis already has, so it only asks about the rest. */
+function introPrompt(name: string | undefined, known: number, cands: ProjectCandidate[]): string {
+  const repos = cands
+    .filter((c) => c.score > 0)
+    .slice(0, 6)
+    .map((c) => `- ${c.name}${c.github ? ` (${c.github})` : ''}: ${c.commits30d} commits and ${c.sessions30d} agent sessions in the last 30 days`)
+  return [
+    known >= THIN_PROFILE
+      ? 'Get to know me better. The memory block shows what you already know about me: ask only about what is missing or looks out of date.'
+      : 'Get to know me: start the interview now.',
+    name ? `My name is ${name}.` : '',
+    repos.length ? `Repos on this Mac I have been active in lately:\n${repos.join('\n')}` : '',
+    'Say hello in one sentence, then show the first form.'
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
 
 const chatRef = (c: Conversation): ChatRef => ({
@@ -349,7 +371,7 @@ export function App() {
   useEffect(() => {
     return api.onApproval((req) => {
       const run = runsByRunId.current.get(req.runId)
-      if (run && !req.connect && alwaysAllow.current.get(run.convId)?.has(req.toolName)) {
+      if (run && !req.connect && !req.ask && alwaysAllow.current.get(run.convId)?.has(req.toolName)) {
         void api.respondApproval(req.requestId, { behavior: 'allow' })
         return
       }
@@ -370,7 +392,7 @@ export function App() {
         alwaysAllow.current.set(convId, set)
         // Release any queued requests this rule now covers.
         return rest.filter((r) => {
-          const covered = !r.connect && runsByRunId.current.get(r.runId)?.convId === convId && r.toolName === head.toolName
+          const covered = !r.connect && !r.ask && runsByRunId.current.get(r.runId)?.convId === convId && r.toolName === head.toolName
           if (covered) void api.respondApproval(r.requestId, { behavior: 'allow' })
           return !covered
         })
@@ -434,13 +456,24 @@ export function App() {
     return c
   }, [settings, providers, active?.cwd])
 
-  const send = useCallback(async (text?: string, target?: Conversation, opts: { runId?: string; live?: boolean } = {}) => {
+  const send = useCallback(async (
+    text?: string,
+    target?: Conversation,
+    /** kickoff: Jarvis starts the chat itself; the turn shows as this one line instead of the prompt. */
+    opts: { runId?: string; live?: boolean; kickoff?: string } = {}
+  ) => {
     const prompt = (text ?? draft).trim()
     if (!prompt || !settings) return
     const conv = target ?? active ?? newConversation()
     if (!conv || runs[conv.id]) return
 
-    const userMsg: ChatMessage = { id: uid(), role: 'user', parts: [{ type: 'text', text: prompt }], createdAt: Date.now() }
+    const userMsg: ChatMessage = {
+      id: uid(),
+      role: 'user',
+      parts: [{ type: 'text', text: prompt }],
+      createdAt: Date.now(),
+      ...(opts.kickoff ? { kickoff: opts.kickoff } : {})
+    }
     const asstMsg: ChatMessage = {
       id: uid(),
       role: 'assistant',
@@ -462,7 +495,7 @@ export function App() {
         c.id === conv.id
           ? {
               ...c,
-              title: isFirst ? prompt.slice(0, 60) : c.title,
+              title: isFirst && !opts.kickoff ? prompt.slice(0, 60) : c.title,
               updatedAt: Date.now(),
               messages: [...c.messages, userMsg, asstMsg]
             }
@@ -698,6 +731,46 @@ export function App() {
     [settings, providers, send]
   )
 
+  // How much Jarvis knows about the user, to offer the interview while that is little.
+  const [memCount, setMemCount] = useState<number | null>(null)
+  useEffect(() => {
+    if (showMemory) return
+    void api.memory.status().then((st) => setMemCount(st.memories), () => {})
+  }, [showMemory, gitTick])
+
+  /**
+   * Jarvis interviews the user in a chat of its own ("Get to know me" mode): forms to click through,
+   * answers saved to memory, the tools they name connected on the spot.
+   */
+  const startIntro = useCallback(
+    async (cands: ProjectCandidate[] = [], name = settingsRef.current?.userName) => {
+      const s = settingsRef.current
+      if (!s) return
+      const provs = providers.length ? providers : await api.providers().catch(() => [] as ProviderStatus[])
+      // The interview needs tools (forms, memory, connections): an agent CLI if there is one.
+      const engine = (['claude', 'codex', 'ollama'] as ProviderId[]).find((id) => provs.find((p) => p.id === id)?.available)
+      if (!engine) return
+      const known = await api.memory.status().then((st) => st.memories, () => 0)
+      const conv: Conversation = {
+        id: uid(),
+        title: 'Getting to know you',
+        provider: engine,
+        modeId: 'intro',
+        cwd: s.defaultCwd,
+        autonomy: 'edit',
+        sessions: {},
+        messages: [],
+        updatedAt: Date.now()
+      }
+      setConvs((prev) => [conv, ...prev])
+      setActiveId(conv.id)
+      openPage(null)
+      setShowSettings(false)
+      await sendRef.current(introPrompt(name, known, cands), conv, { kickoff: 'Jarvis is getting to know you' })
+    },
+    [providers]
+  )
+
   const prCandidate =
     active?.linear && !active.linear.prLinked && !dismissedPr.has(active.id) && !activeRun ? findPrUrl(active) : null
 
@@ -734,6 +807,15 @@ export function App() {
   // Global keys
   const panelOpen = showSettings || showMemory || showAutomations || showProjects
   const approvalOpen = approvals.length > 0
+  // A question form or connect card from the chat on screen sits where the composer is; everything else is a dialog.
+  const docked =
+    approvals[0] && dockable(approvals[0]) && !panelOpen && !!active && runsByRunId.current.get(approvals[0].runId)?.convId === active.id
+      ? approvals[0]
+      : null
+  useEffect(() => {
+    const el = scrollRef.current
+    if (docked && el) requestAnimationFrame(() => (el.scrollTop = el.scrollHeight))
+  }, [docked?.requestId])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey && e.key.toLowerCase() === 'b') {
@@ -812,9 +894,11 @@ export function App() {
     return (
       <Onboarding
         settings={settings}
-        onDone={(next) => {
+        onDone={(next, intro) => {
           setSettings(next)
+          settingsRef.current = next
           setOnboarding(false)
+          if (intro) void startIntro(intro.candidates, next.userName)
         }}
       />
     )
@@ -1037,6 +1121,11 @@ export function App() {
                 {currentMode?.description ??
                   'Runs on your machine through Claude Code, Codex and local Ollama models — using your own subscriptions.'}
               </p>
+              {memCount !== null && memCount < THIN_PROFILE && providers.some((p) => p.available) && (
+                <button className="empty-intro" onClick={() => void startIntro()}>
+                  I don’t know much about you yet. Let me ask you a few things <span aria-hidden>→</span>
+                </button>
+              )}
             </div>
           ) : (
             active.messages.map((m) => (
@@ -1069,7 +1158,9 @@ export function App() {
                 </button>
               </div>
             )}
-            {live ? (
+            {docked ? (
+              <ApprovalDialog key={docked.requestId} docked request={docked} queued={approvals.length - 1} onDecide={decideApproval} />
+            ) : live ? (
               <div className={`live-bar ${live.phase}`}>
                 <span className={`live-orb ${live.phase}`} style={{ ['--level' as string]: level.toFixed(2) }} />
                 <div className="live-text">
@@ -1185,8 +1276,9 @@ export function App() {
         />
       )}
 
-      {approvals[0] && (
+      {approvals[0] && !docked && (
         <ApprovalDialog
+          key={approvals[0].requestId}
           request={approvals[0]}
           queued={approvals.length - 1}
           chatTitle={convs.find((c) => c.id === runsByRunId.current.get(approvals[0].runId)?.convId)?.title}
@@ -1194,7 +1286,7 @@ export function App() {
         />
       )}
 
-      {showMemory && <MemoryPanel onClose={() => setShowMemory(false)} />}
+      {showMemory && <MemoryPanel onClose={() => setShowMemory(false)} onInterview={() => void startIntro()} />}
 
       {showProjects && (
         <ProjectsPanel settings={settings} onClose={() => setShowProjects(false)} onAsk={(p, cwd) => void askAbout(p, cwd)} />

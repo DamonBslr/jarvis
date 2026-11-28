@@ -1,7 +1,7 @@
 import { isValidElement, memo, useRef, useState, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { ChatMessage, MessagePart } from '@shared/types'
+import type { AskQuestion, ChatMessage, MessagePart } from '@shared/types'
 import { IconBrain, IconCheck, IconChevronRight, IconClock, IconCopy, ToolIcon } from './icons'
 import { highlight } from './highlight'
 
@@ -133,12 +133,56 @@ function Thinking({ text }: { text: string }) {
 
 type ToolPart = Extract<MessagePart, { type: 'tool' }>
 
-/** Consecutive tool calls render as one stacked group. */
+/** ask_user as Claude ("mcp__jarvis__ask_user") and Codex ("jarvis.ask_user") name it. */
+const isAsk = (p: ToolPart) => /(^|[._])ask_user$/.test(p.name)
+
+/** A tool result as plain text: Claude passes the text through, Codex the MCP result object as JSON. */
+function resultText(output?: string): string {
+  if (!output) return ''
+  try {
+    const json = JSON.parse(output)
+    const content = Array.isArray(json?.content) ? json.content : null
+    if (content) return content.map((c: { text?: unknown }) => (typeof c?.text === 'string' ? c.text : '')).join('\n')
+  } catch {
+    /* plain text */
+  }
+  return output
+}
+
+/** What Jarvis asked in a form and what the user answered, kept in the transcript as a small Q&A. */
+function Asked({ part }: { part: ToolPart }) {
+  let questions: AskQuestion[] = []
+  try {
+    const input = JSON.parse(part.input)
+    questions = Array.isArray(input?.questions) ? input.questions : typeof input?.question === 'string' ? [input] : []
+  } catch {
+    /* input still streaming or not JSON */
+  }
+  const answers = resultText(part.output)
+    .split('\n')
+    .filter((l) => l.startsWith('→ '))
+    .map((l) => l.slice(2))
+  const got = answers.length === questions.length
+  if (!questions.length) return null
+  return (
+    <div className={`asked ${part.done ? (got ? 'done' : 'skipped') : 'waiting'}`}>
+      {questions.map((q, i) => (
+        <div key={i} className="asked-row">
+          <div className="asked-q">{String(q?.question ?? '')}</div>
+          <div className="asked-a">{got ? answers[i] : part.done ? 'Skipped' : 'Waiting for your answer…'}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Consecutive tool calls render as one stacked group; a question form stands on its own. */
 function groupParts(parts: MessagePart[]): (Exclude<MessagePart, ToolPart> | ToolPart[])[] {
   const out: (Exclude<MessagePart, ToolPart> | ToolPart[])[] = []
   for (const p of parts) {
+    const last = out[out.length - 1]
     if (p.type !== 'tool') out.push(p)
-    else if (Array.isArray(out[out.length - 1])) (out[out.length - 1] as ToolPart[]).push(p)
+    else if (Array.isArray(last) && !isAsk(p) && !isAsk(last[0])) last.push(p)
     else out.push([p])
   }
   return out
@@ -152,6 +196,8 @@ export const MessageView = memo(function MessageView({
   streaming: boolean
 }) {
   if (message.role === 'user') {
+    // A turn Jarvis started itself: the prompt is plumbing, the reader only needs to know what is going on.
+    if (message.kickoff) return <div className="msg kickoff">{message.kickoff}</div>
     const text = message.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
     return (
       <div className={`msg user${message.automation ? ' from-automation' : ''}`}>
@@ -180,6 +226,7 @@ export const MessageView = memo(function MessageView({
         {message.context && message.context.length > 0 && <ContextChip items={message.context} />}
       </div>
       {groupParts(message.parts).map((g, i) => {
+        if (Array.isArray(g) && isAsk(g[0])) return <Asked key={g[0].id || i} part={g[0]} />
         if (Array.isArray(g))
           return (
             <div className="tools" key={i}>

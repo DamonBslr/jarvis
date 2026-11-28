@@ -7,6 +7,7 @@ import { copyFileSync, mkdtempSync } from 'node:fs'
 import { createHmac } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { esbuildBin } from './lib/esbuild.mts'
 
 const RELAY_SECRET = 'e2e-relay-secret-0123456789abcdef'
 const SIG_SECRET = 'e2e-signing-secret'
@@ -18,7 +19,7 @@ async function launch() {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-hook-e2e-'))
   const root = resolve(import.meta.dirname, '..')
   execFileSync(
-    join(root, 'node_modules/.bin/esbuild'),
+    esbuildBin(root),
     [import.meta.filename, '--bundle', '--platform=node', '--format=cjs', '--external:electron', `--outfile=${join(dir, 'main.js')}`, `--alias:@shared=${join(root, 'src/shared')}`, '--log-level=warning'],
     { stdio: 'inherit' }
   )

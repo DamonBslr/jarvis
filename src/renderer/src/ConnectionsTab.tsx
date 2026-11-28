@@ -13,6 +13,7 @@ const POLICIES: [ConnectionPolicy, string][] = [
 const KIND_LABEL: Record<ConnectionStatus['kind'], string> = {
   oauth: 'OAuth',
   token: 'API key',
+  api: 'REST API key',
   open: 'no auth',
   browser: 'browser login'
 }
@@ -69,7 +70,7 @@ function ConnectionRow({ c, onError }: { c: ConnectionStatus; onError: (msg: str
               {c.tools.length} {c.tools.length === 1 ? 'tool' : 'tools'} · {c.tools.length - writes} read-only, {writes} can change things
             </summary>
             <div>
-              {c.kind !== 'browser' && <code className="conn-id">mcp__{c.id}</code>}
+              <code className="conn-id">mcp__{c.id}</code>
               {c.tools.map((t) => (
                 <code key={t.name} className={t.readOnly ? '' : 'conn-write'}>
                   {t.name}
@@ -124,7 +125,7 @@ function ConnectionRow({ c, onError }: { c: ConnectionStatus; onError: (msg: str
             {busy === 'reconnect' ? 'Waiting for sign-in…' : 'Reconnect'}
           </button>
         )}
-        {c.kind === 'token' && keyInput === null && (
+        {(c.kind === 'token' || c.kind === 'api') && keyInput === null && (
           <button className={c.state === 'needs-auth' ? 'ghost attention' : 'ghost'} onClick={() => setKeyInput('')}>
             Replace key
           </button>
@@ -154,12 +155,13 @@ function ConnectionRow({ c, onError }: { c: ConnectionStatus; onError: (msg: str
 }
 
 function AddConnection({ onError, onDone }: { onError: (msg: string) => void; onDone: () => void }) {
-  const [mode, setMode] = useState<'mcp' | 'browser'>('mcp')
+  const [mode, setMode] = useState<'mcp' | 'api' | 'browser'>('mcp')
   const [url, setUrl] = useState('')
   const [name, setName] = useState('')
   const [probe, setProbe] = useState<ConnectionProbe | null>(null)
   const [token, setToken] = useState('')
   const [header, setHeader] = useState('')
+  const [test, setTest] = useState('')
   const [policy, setPolicy] = useState<ConnectionPolicy>('ask')
   const [busy, setBusy] = useState<'probe' | 'connect' | null>(null)
 
@@ -169,7 +171,13 @@ function AddConnection({ onError, onDone }: { onError: (msg: string) => void; on
     setProbe(null)
     setToken('')
     setHeader('')
+    setTest('')
     setPolicy('ask')
+  }
+  const pick = (m: typeof mode) => {
+    setMode(m)
+    setProbe(null)
+    setToken('')
   }
 
   const check = async () => {
@@ -192,6 +200,16 @@ function AddConnection({ onError, onDone }: { onError: (msg: string) => void; on
       if (mode === 'browser') {
         const c = await api.connections.add({ url, name: name || undefined, kind: 'browser' })
         await api.connections.openBrowser(c.id)
+      } else if (mode === 'api') {
+        await api.connections.add({
+          url,
+          name: name || undefined,
+          kind: 'api',
+          policy,
+          token,
+          header: header.trim() || undefined,
+          test: test.trim() || undefined
+        })
       } else {
         await api.connections.add({
           url,
@@ -216,22 +234,27 @@ function AddConnection({ onError, onDone }: { onError: (msg: string) => void; on
       <div className="conn-add-head">
         <strong>Add a connection</strong>
         <div className="tabs">
-          <button className={mode === 'mcp' ? 'active' : ''} onClick={() => (setMode('mcp'), setProbe(null))}>
+          <button className={mode === 'mcp' ? 'active' : ''} onClick={() => pick('mcp')}>
             MCP server
           </button>
-          <button className={mode === 'browser' ? 'active' : ''} onClick={() => (setMode('browser'), setProbe(null))}>
+          <button className={mode === 'api' ? 'active' : ''} onClick={() => pick('api')}>
+            REST API
+          </button>
+          <button className={mode === 'browser' ? 'active' : ''} onClick={() => pick('browser')}>
             Website login
           </button>
         </div>
       </div>
       <small className="conn-help">
         {mode === 'mcp'
-          ? 'Paste the MCP endpoint (e.g. https://jobs.example.com/mcp). Jarvis detects OAuth sign-in or asks for a key.'
-          : "For sites without an API: opens the site in Jarvis's browser, you log in once, agents' browser tool stays logged in."}
+          ? 'Paste the MCP endpoint (e.g. https://jobs.example.com/mcp). Jarvis detects OAuth sign-in or asks for a key. Or just tell Jarvis in a chat which tool you use: it knows the common ones by name.'
+          : mode === 'api'
+            ? 'For services with a plain HTTP API and a key. Agents call it through Jarvis, which adds the key and keeps requests on this base URL.'
+            : "For sites without an API: opens the site in Jarvis's browser, you log in once, agents' browser tool stays logged in."}
       </small>
       <div className="conn-inline">
         <input
-          placeholder={mode === 'mcp' ? 'https://…/mcp' : 'https://…'}
+          placeholder={mode === 'mcp' ? 'https://…/mcp' : mode === 'api' ? 'https://api.…' : 'https://…'}
           value={url}
           onChange={(e) => (setUrl(e.target.value), setProbe(null))}
           onKeyDown={(e) => {
@@ -250,6 +273,34 @@ function AddConnection({ onError, onDone }: { onError: (msg: string) => void; on
           </button>
         )}
       </div>
+
+      {mode === 'api' && (
+        <>
+          <div className="conn-inline">
+            <input type="password" placeholder="API key or token" value={token} onChange={(e) => setToken(e.target.value)} />
+            <input className="conn-name" placeholder="Header (default Authorization)" value={header} onChange={(e) => setHeader(e.target.value)} />
+          </div>
+          <div className="conn-inline">
+            <input
+              className="conn-name"
+              placeholder="Test path, e.g. /v1/me"
+              title="A GET path that answers 200 with a valid key. Optional: lets Jarvis check the key."
+              value={test}
+              onChange={(e) => setTest(e.target.value)}
+            />
+            <select value={policy} onChange={(e) => setPolicy(e.target.value as ConnectionPolicy)}>
+              {POLICIES.map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <button className="primary" disabled={!!busy || !url.trim() || !token.trim()} onClick={() => void connect()}>
+              {busy === 'connect' ? 'Checking…' : 'Connect'}
+            </button>
+          </div>
+        </>
+      )}
 
       {mode === 'mcp' && probe && (
         <>

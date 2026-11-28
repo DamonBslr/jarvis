@@ -7,7 +7,9 @@
  *  - memory_*:  read/write the user's long-term memory
  *  - knowledge: projects, briefs, open loops and activity search over everything Jarvis syncs
  *  - linear_*:  read/update Linear issues with the key stored in Jarvis
- *  - connections: list the services the user connected, and set up a new one with the user (popup, sign-in)
+ *  - ask_user:  a form in the Jarvis window (options to click, a field to type in) instead of a question in prose
+ *  - connections: list the services the user connected, set up a new one with the user (a card that asks for
+ *               exactly what is needed), and call connected REST APIs (api_request; Jarvis adds the key)
  *  - automation_*: schedule prompts that run later in this chat, a dedicated chat or a new chat per run
  *  - proxy mode (JARVIS_PROXY=<connection id>): this instance stands in for one remote MCP server the user
  *               connected. tools/list and tools/call go to Jarvis, which adds the credentials (they never
@@ -53,15 +55,59 @@ const TOOLS: Tool[] = [
     name: 'remember',
     group: 'memory',
     description:
-      'Save a durable fact about the user to long-term memory (only lasting preferences, rules, project facts — not task details).',
+      'Save a durable fact about the user to long-term memory (only lasting preferences, rules, project facts — not task details). One fact per call; a fact that is already known is updated instead of duplicated.',
     inputSchema: {
       type: 'object',
       properties: {
         type: { type: 'string', enum: ['profile', 'preference', 'workflow', 'project', 'person', 'fact'] },
-        content: str('One standalone sentence, third person, e.g. "User prefers squash merges."')
+        content: str('One standalone sentence, third person, e.g. "User prefers squash merges."'),
+        pinned: {
+          type: 'boolean',
+          description: 'true only for the few facts that matter in every conversation (name, role, company, how they want to be addressed). Pinned facts go into every run.'
+        }
       },
       required: ['type', 'content']
     }
+  },
+  {
+    name: 'ask_user',
+    group: 'ask',
+    description:
+      'Ask the user one to four short questions in a form in the Jarvis window and wait for the answers. Use it instead of asking in prose whenever you need a decision, a preference or a missing detail: the user clicks an option or types, which is much faster than writing a reply. ' +
+      'Offer 2-6 concrete options whenever you can guess the likely answers (the user can always type their own instead); leave options out for open questions. Group related questions in one call. ' +
+      'Never use it for passwords, API keys or tokens (use connect_service, which keeps them out of the conversation), and not for things you can find out yourself.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: str('Optional short heading for the form, e.g. "Your work"'),
+        questions: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 4,
+          items: {
+            type: 'object',
+            properties: {
+              question: str('The question, one sentence'),
+              options: {
+                type: 'array',
+                maxItems: 8,
+                description: 'Suggested answers to click. Omit for an open question.',
+                items: {
+                  type: 'object',
+                  properties: { label: str('Short answer, 1-5 words'), description: str('Optional: what picking it means') },
+                  required: ['label']
+                }
+              },
+              multi: { type: 'boolean', description: 'true if several options can apply (e.g. "Which tools do you use?")' },
+              placeholder: str('Optional hint inside the text field')
+            },
+            required: ['question']
+          }
+        }
+      },
+      required: ['questions']
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
   },
   {
     name: 'projects_overview',
@@ -146,16 +192,43 @@ const TOOLS: Tool[] = [
     name: 'connect_service',
     group: 'connections',
     description:
-      "Set up lasting access to a service together with the user. For a service with an MCP endpoint, pass its MCP URL: Jarvis detects OAuth (the user's browser opens to sign in and approve) or asks the user for an API key in a secure dialog. For a website without an API, pass kind \"browser\" and the site URL: it opens in Jarvis's browser so the user can log in once. Credentials go into the macOS keychain vault; you never see them. New MCP tools are available from the user's next message.",
+      'Set up lasting access to a service together with the user. A card in Jarvis shows the ways to connect it and asks the user for exactly what is needed: a sign-in in their browser (OAuth), or a key with the steps and a link to create one, plus the access level. Credentials go into the macOS keychain vault; you never see them. ' +
+      'Well-known services (Figma, Notion, Linear, GitHub, Slack, Jira, Sentry, Vercel, Stripe, Supabase and more): pass only `service`. ' +
+      'Any other service: pass `url` with its remote MCP endpoint (Jarvis detects sign-in vs key). If it only has a REST API with keys: kind "api", `url` = the API base URL, and say where the key comes from (key_url, key_steps). A website without an API: kind "browser" and the site URL (it opens in Jarvis\'s browser so the user logs in once). ' +
+      "New MCP tools are available from the user's next message; an API is usable at once through api_request.",
     inputSchema: {
       type: 'object',
       properties: {
-        url: str('MCP endpoint URL (e.g. https://jobs.example.com/mcp), or the site URL for kind "browser"'),
-        name: str('Short display name, e.g. "Shortlist"'),
-        kind: { type: 'string', enum: ['mcp', 'browser'], description: 'mcp (default) or browser' },
-        reason: str('One sentence for the user: why you need this access')
+        service: str('Name of the service, e.g. "Figma". Enough on its own for well-known services.'),
+        url: str('MCP endpoint URL (e.g. https://jobs.example.com/mcp); the API base URL for kind "api"; the site URL for kind "browser"'),
+        name: str('Short display name when the service is not well known, e.g. "Shortlist"'),
+        kind: { type: 'string', enum: ['mcp', 'api', 'browser'], description: 'With url: mcp (default), api (REST API with a key) or browser (website login)' },
+        reason: str('One sentence for the user: what this access lets you do for them'),
+        header: str('api / key-based mcp: header that carries the key when it is not "Authorization: Bearer <key>", e.g. "X-Api-Key"'),
+        test_path: str('api: a GET path that returns 200 with a valid key (e.g. "/v1/me"), used to check the key as the user enters it'),
+        docs_url: str('api: where the API is documented'),
+        key_label: str('What the key is called at the service, e.g. "Personal access token"'),
+        key_url: str('https page where the user creates the key'),
+        key_steps: { type: 'array', maxItems: 5, items: { type: 'string' }, description: 'Shortest path to a key, one short step each' }
+      }
+    }
+  },
+  {
+    name: 'api_request',
+    group: 'connections',
+    description:
+      'Make one HTTP request to a REST API the user connected (kind "api" in connections_list). Jarvis adds the stored key and keeps the request inside that API\'s base URL; you never see the key. GET and HEAD are reads; other methods follow the connection\'s policy (may ask the user, or be blocked). Read the API reference first if you are unsure of an endpoint.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        connection: str('Connection id, e.g. "figma"'),
+        method: { type: 'string', enum: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'], description: 'Default GET' },
+        path: str('Path relative to the API base URL, starting with "/", e.g. "/v1/me"'),
+        query: { type: 'object', description: 'Query parameters' },
+        body: { description: 'Request body for non-GET requests: an object (sent as JSON) or a string' },
+        headers: { type: 'object', description: 'Extra request headers (not the key)' }
       },
-      required: ['url']
+      required: ['connection', 'path']
     }
   },
   {

@@ -129,7 +129,7 @@ export function QuickBar() {
   useEffect(
     () =>
       api.onApproval((req) => {
-        if (!req.connect && alwaysAllow.current.has(req.toolName)) void api.respondApproval(req.requestId, { behavior: 'allow' })
+        if (!req.connect && !req.ask && alwaysAllow.current.has(req.toolName)) void api.respondApproval(req.requestId, { behavior: 'allow' })
         else setApprovals((q) => [...q, req])
       }),
     []
@@ -146,7 +146,7 @@ export function QuickBar() {
       if (!always) return rest
       alwaysAllow.current.add(head.toolName)
       return rest.filter((r) => {
-        const covered = !r.connect && r.toolName === head.toolName
+        const covered = !r.connect && !r.ask && r.toolName === head.toolName
         if (covered) void api.respondApproval(r.requestId, { behavior: 'allow' })
         return !covered
       })
@@ -337,7 +337,7 @@ export function QuickBar() {
           : 'Ask Jarvis anything…'
 
   return (
-    <div className="quick-root" ref={rootRef}>
+    <div className={`quick-root ${approvals[0]?.ask || approvals[0]?.connect ? 'has-card' : ''}`} ref={rootRef}>
       <div className={`quick ${showAnswer || voiceError ? 'open' : ''}`}>
         <div className="quick-row drag">
           <span
@@ -415,7 +415,7 @@ export function QuickBar() {
       </div>
 
       {approvals[0] && (
-        <ApprovalDialog request={approvals[0]} queued={approvals.length - 1} chatTitle={conv?.title} onDecide={decideApproval} />
+        <ApprovalDialog key={approvals[0].requestId} request={approvals[0]} queued={approvals.length - 1} chatTitle={conv?.title} onDecide={decideApproval} />
       )}
     </div>
   )

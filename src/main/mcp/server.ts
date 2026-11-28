@@ -3,15 +3,17 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { join, sep } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { shell } from 'electron'
-import type { ApprovalDecision, ApprovalRequest, Settings } from '@shared/types'
-import { agentConnect, agentListConnections, proxyCall, proxyInit, proxyList } from '../connections'
+import type { ApprovalDecision, ApprovalRequest, ConnectorId, MemoryType, Settings } from '@shared/types'
+import { askForm, askResult } from '@shared/ask'
+import { agentConnect, agentListConnections, apiCall, proxyCall, proxyInit, proxyList } from '../connections'
 import { loadShellEnv } from '../shellEnv'
+import { runOnce } from '../providers/spawn'
 import { embed } from '../memory/embed'
-import { addMemory, searchMemories } from '../memory/memories'
+import { addMemory, listMemories, nearestMemory, searchMemories, updateMemory } from '../memory/memories'
 import { searchChunks } from '../memory/knowledge'
 import { knowledgeTool } from '../knowledge/tools'
 import * as linear from '../integrations/linear'
-import { getSecret } from '../secrets'
+import { getSecret, setSecret } from '../secrets'
 import { computerTool } from '../tools/computer/defs'
 import { computerToolList, runComputerTool, type McpContentResult } from '../tools/computer/exec'
 
@@ -21,6 +23,8 @@ export interface BridgeDeps {
   requestApproval(req: ApprovalRequest): void
   /** automation_* tools, answered by the automations module for the run's chat. */
   automationTool(name: string, args: any, runId: string): Promise<string>
+  /** Let Jarvis read a knowledge source the user just connected (and start its first sync). */
+  enableSource(id: ConnectorId): Promise<void>
 }
 
 const token = randomBytes(24).toString('hex')
@@ -52,21 +56,44 @@ async function linearKey(): Promise<string> {
   return key
 }
 
-/** Show an approval popup in the run's window and wait for the answer. */
+/** Show an approval popup (or a connect card / question form) in the run's window and wait for the answer. */
 function askUser(
   deps: BridgeDeps,
   runId: string,
   toolName: string,
   input: unknown,
-  connect?: ApprovalRequest['connect']
+  extra: Pick<ApprovalRequest, 'connect' | 'ask'> = {}
 ): Promise<ApprovalDecision> {
   const requestId = randomUUID()
   return new Promise<ApprovalDecision>((resolve) => {
     // Unanswered prompts deny after 10 minutes so the CLI never hangs forever.
     const timer = setTimeout(() => respondApproval(requestId, { behavior: 'deny', message: 'No answer from user' }), 600_000)
     pending.set(requestId, { resolve, timer })
-    deps.requestApproval({ requestId, runId, toolName, input, ...(connect ? { connect } : {}) })
+    deps.requestApproval({ requestId, runId, toolName, input, ...extra })
   })
+}
+
+/** Save a memory unless it is already known: near-duplicates are refreshed instead (same rule the learner uses). */
+async function rememberFact(args: any, settings: Settings): Promise<string> {
+  const content = String(args.content ?? '').trim()
+  if (!content) throw new Error('nothing to remember')
+  const pinned = args.pinned === true
+  const vec = (await embed([content], settings))?.[0]
+  const near = vec ? nearestMemory(vec, settings) : null
+  const same = near && near.sim > 0.92 ? near.id : listMemories().find((m) => m.content.trim().toLowerCase() === content.toLowerCase())?.id
+  if (same !== undefined) {
+    updateMemory(same, { content, ...(pinned ? { pinned: true } : {}) }, settings)
+    return `Already known: updated memory #${same}`
+  }
+  const m = addMemory({ type: args.type as MemoryType, content, pinned, source: 'agent' }, settings)
+  return `Saved memory #${m.id}`
+}
+
+/** The user said no for good: keep that where the agent looks before offering again (and where the user can undo it). */
+function rememberDeclined(name: string, settings: Settings) {
+  const content = `User does not want ${name} connected to Jarvis. Do not offer to connect it unless they ask.`
+  if (listMemories().some((m) => m.content === content)) return
+  addMemory({ type: 'preference', content, source: 'connect' }, settings)
 }
 
 const isMcpContent = (v: unknown): v is McpContentResult & { isError?: boolean } =>
@@ -110,9 +137,16 @@ async function handleTool(name: string, args: any, runId: string, deps: BridgeDe
     case 'recent_activity':
     case 'open_loops':
       return knowledgeTool(name, args, settings)
-    case 'remember': {
-      const m = addMemory({ type: args.type, content: String(args.content ?? ''), source: 'agent' }, settings)
-      return `Saved memory #${m.id}`
+    case 'remember':
+      return rememberFact(args, settings)
+    case 'ask_user': {
+      const form = askForm(args)
+      const decision = await askUser(deps, runId, 'mcp__jarvis__ask_user', args, { ask: form })
+      if (decision.behavior !== 'allow')
+        return decision.message === 'Nobody is around to approve this'
+          ? 'Nobody is at the Jarvis window to answer. Go on with sensible assumptions and say which ones you made.'
+          : 'The user skipped these questions. Go on without the answers (make sensible assumptions) and do not ask the same thing again.'
+      return askResult(form.questions, decision.answers)
     }
     case 'linear_my_issues': {
       const issues = await linear.myIssues(await linearKey())
@@ -128,13 +162,35 @@ async function handleTool(name: string, args: any, runId: string, deps: BridgeDe
       return linear.comment(await linearKey(), String(args.id), String(args.body))
     case 'connections_list':
       return agentListConnections()
-    case 'connect_service':
+    case 'connect_service': {
+      const env = await loadShellEnv()
       return agentConnect(args, {
         runId,
-        ask: (toolName, input, connect) => askUser(deps, runId, toolName, input, connect),
+        ask: (toolName, input, connect) => askUser(deps, runId, toolName, input, { connect }),
         open: openInBrowser,
-        env: await loadShellEnv()
+        env,
+        builtin: {
+          linearUser: async () => {
+            const key = await getSecret('linear')
+            return key ? (await linear.viewer(key)).name : null
+          },
+          setLinearKey: async (key) => {
+            const trimmed = key.trim()
+            if (!trimmed) throw new Error('Linear needs a personal API key')
+            const viewer = await linear.viewer(trimmed).catch(() => {
+              throw new Error('Linear rejected that key')
+            })
+            await setSecret('linear', trimmed)
+            await deps.enableSource('linear').catch(() => {})
+            return viewer.name
+          },
+          ghUser: async () => (await runOnce('gh', ['api', 'user', '--jq', '.login'], { env, timeoutMs: 10_000 }).catch(() => '')).trim() || null
+        },
+        declined: (name) => rememberDeclined(name, settings)
       })
+    }
+    case 'api_request':
+      return apiCall(runId, args, (toolName, input) => askUser(deps, runId, toolName, input))
     default:
       throw new Error(`unknown tool ${name}`)
   }
@@ -181,7 +237,9 @@ export async function startBridge(deps: BridgeDeps) {
       const result = await handleTool(String(name), args ?? {}, String(runId ?? ''), deps)
       if (isMcpContent(result)) {
         // Rich result (e.g. a screenshot): the bridge passes these MCP content blocks through as-is.
-        res.writeHead(200, { 'content-type': 'application/json', 'x-jarvis-content': 'mcp' }).end(JSON.stringify(result.mcpContent))
+        res
+          .writeHead(200, { 'content-type': 'application/json', 'x-jarvis-content': 'mcp', ...(result.isError ? { 'x-jarvis-error': '1' } : {}) })
+          .end(JSON.stringify(result.mcpContent))
         return
       }
       res.writeHead(200, { 'content-type': 'text/plain' }).end(typeof result === 'string' ? result : JSON.stringify(result, null, 2))

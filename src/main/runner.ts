@@ -21,6 +21,11 @@ export const providers: Record<ProviderId, Provider> = {
   ollama: ollamaProvider
 }
 
+const ASK_HINT =
+  'Asking the user: when you need a decision, a preference or a missing detail from them, call `ask_user` (jarvis MCP server) instead of asking in prose. ' +
+  'It shows a form with your options to click and a field to type in. Put related questions (up to 4) in one call and offer concrete options wherever you can guess the likely answers. ' +
+  'Not for things you can find out yourself or for trivial confirmations. When an answer tells you something lasting about the user (role, tools, preferences, people), save it with `remember`.'
+
 // Vars a parent Claude Code / agent session sets for itself; children must not inherit them.
 const SESSION_VARS = [
   'CLAUDECODE',
@@ -114,12 +119,14 @@ async function prepare(req: RunRequest, send: (ev: AgentEvent) => void, owner: W
 
   // Jarvis tools for the agent: memory + Linear always, approval popups for Claude when someone can answer.
   // Automation tools only in chats someone is in: an unattended run never schedules more runs.
+  // Question forms (ask_user) only when someone is there to answer them.
   if (req.provider !== 'ollama') {
     const groups = [
       'memory',
       'knowledge',
       'linear',
       'connections',
+      ...(owner ? ['ask'] : []),
       ...(owner && req.convId ? ['automations'] : []),
       ...(req.provider === 'claude' && owner ? ['approve'] : [])
     ]
@@ -133,7 +140,7 @@ async function prepare(req: RunRequest, send: (ev: AgentEvent) => void, owner: W
       extraMcp: tools.servers,
       extraAllowedTools: tools.allowedTools,
       codexConfig: tools.codexConfig,
-      systemPrompt: [req.systemPrompt, ...tools.hints].filter(Boolean).join('\n\n') || undefined
+      systemPrompt: [req.systemPrompt, owner ? ASK_HINT : '', ...tools.hints].filter(Boolean).join('\n\n') || undefined
     }
   }
 

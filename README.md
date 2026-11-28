@@ -37,7 +37,7 @@ pnpm build && pnpm start
 pnpm dist       # Jarvis.app + dmg + zip in dist/ (signed if you have a signing identity)
 ```
 
-**First launch** opens a 4-step setup: your name, which sources Jarvis may read (all off until you allow them), which projects you're focused on, and a first sync. Grant microphone access when you first use voice. Everything after that lives in Settings.
+**First launch** opens one setup screen: your name and which sources Jarvis may read (all off until you allow them). Then Jarvis takes over: it interviews you in a chat, remembers the answers and connects the tools you mention. Grant microphone access when you first use voice. Everything after that lives in Settings.
 
 All data stays on your Mac in `~/Library/Application Support/jarvis` (chats, memory DB, settings, encrypted secrets). Only your prompts go to the engine you pick.
 
@@ -66,7 +66,7 @@ Jarvis lives in the menu bar (ring icon; dashed while an agent works). Closing t
 ## Concepts
 
 - **Engine**: which CLI/model answers. Switch per chat; each engine keeps its own session id, so resume works.
-- **Mode**: focused persona (instructions + preferred engine). Built-in: `Jarvis`, `Code · Git · Linear`, `Local quick`. See `src/main/modes.ts`.
+- **Mode**: focused persona (instructions + preferred engine). Built-in: `Jarvis`, `Code · Git · Linear`, `Get to know me` (the interview), `Local quick`. See `src/main/modes.ts`.
 - **Autonomy**: `Read-only` (Claude plan mode / Codex read-only sandbox), `Edit files` (acceptEdits / workspace-write), `Full access` (bypass / no sandbox).
 - **Workspace**: folder the agent runs in (click the folder chip).
 
@@ -90,22 +90,36 @@ Every Claude Code / Codex run gets a built-in `jarvis` MCP server (`src/main/mcp
 | Tool | What it does |
 |---|---|
 | `approve` | Claude's `--permission-prompt-tool`. In **Edit files** mode, shell, git and network actions open a popup: **Allow** (`⌘↵`), **Deny** (`Esc`), or **Always allow \<tool\> in this chat**. |
-| `memory_search`, `remember` | Read and write your long-term memory |
+| `memory_search`, `remember` | Read and write your long-term memory. A fact that is already known is updated, not duplicated; `pinned` puts a core fact into every run. |
+| `ask_user` | A form instead of a question in prose: up to four questions, each with options to click and a field to type in. It appears where the composer is and the answers go back to the agent. Only offered when a window can answer. |
 | `linear_my_issues`, `linear_get_issue` | Read Linear issues (allowed without a prompt) |
 | `linear_set_state`, `linear_comment` | Update Linear issues (asks first in Edit mode) |
-| `connections_list`, `connect_service` | See connected services; set up a new one with you (popup, sign-in or key entry; see Connections) |
+| `connections_list`, `connect_service` | See connected services; set up a new one with you, by name or URL (a card that asks for exactly what is needed; see Connections) |
+| `api_request` | Call a connected REST API. Jarvis adds the key and keeps the request on that API's base URL. |
 | `automation_schedule`, `automation_list`, `automation_run_now`, `automation_delete` | Schedule prompts that run later in this chat, in a chat of their own, or in a new chat per run (see Automations) |
 
 Codex gets the memory and Linear tools through `-c mcp_servers.jarvis.*`. `codex exec` can't stop to ask for approval, so its safety comes from its sandbox.
 
 ## Connections (your tools, with your access)
 
-Settings → **Connections** gives Jarvis's agents lasting access to the services you use. Agents can also set one up with you mid-chat with the `connect_service` tool: you get a popup, then sign in or enter a key.
+Settings → **Connections** gives Jarvis's agents lasting access to the services you use. You rarely need to go there: say which tool you work with ("the redesign is in Figma") and Jarvis offers to connect it on the spot with the `connect_service` tool.
+
+**The connect card.** It appears where the composer is and asks for exactly what that service needs, nothing else:
+
+- the ways to connect, when there is more than one (sign in, or a personal key);
+- for a key: what it is called, the steps to create one, a button that opens the right page, and the field to paste it into;
+- what Jarvis may do with it (*Only read* / *Ask before changes* / *Act on its own*);
+- *Not now*, or *Don't ask again* (saved as a memory, so you can undo it in Memory).
+
+If a sign-in turns out not to work (some services only let registered apps in), the card comes back with the reason and the remaining ways. A rejected key can be typed again.
+
+**Known by name.** `src/main/connections/catalog.ts` lists the services Jarvis can connect without anyone looking up an endpoint: Figma, Notion, Linear, GitHub, Slack, Jira & Confluence, Sentry, Vercel, Stripe, Supabase, Cloudflare, Asana, ClickUp, monday.com, Todoist, Airtable, Canva, Miro, Webflow, PostHog, Neon, Intercom, Attio, Close, HubSpot, Calendly, Granola, Dropbox, Box, Zapier, PayPal, Hugging Face, Context7. Each entry names the ways in, preferred first; MCP endpoints are probed when the card is built, so it only offers what the server accepts today. GitHub and Linear use what Jarvis already has (`gh`, the Linear key behind the workbench). For anything else the agent passes a URL: an MCP endpoint, an API base URL with where the key comes from, or a website.
 
 | Kind | For | How |
 |---|---|---|
 | **OAuth** | MCP servers behind OAuth 2.1 (your own apps on your auth server, Linear, Notion…) | Jarvis reads the server's metadata (RFC 9728 / 8414), registers itself as the client "Jarvis" (dynamic registration), and opens your browser to sign in with PKCE. A one-shot listener on `127.0.0.1` catches the redirect. The token is bound to that server (`resource`) and refreshed with `offline_access`. |
-| **API key** | MCP servers that take a bearer token or a custom header | You paste the key once, in Settings or in the agent's connect popup. It never goes into the chat. |
+| **API key** | MCP servers that take a bearer token or a custom header | You paste the key once, in Settings or in the connect card. It never goes into the chat. |
+| **REST API key** | services with a plain HTTP API and a key, no MCP server (Figma with a personal access token, Asana, your own backend) | You paste the key once. Agents call the API with `api_request`; the main process adds the key header and refuses any path outside the API's base URL. Redirects are not followed, so the key never travels to another host. `GET`/`HEAD` count as reads, everything else as a change. An optional test path (e.g. `/v1/me`) checks the key when you enter it. |
 | **No auth** | open MCP servers | — |
 | **Website login** | sites without an API | Opens the site in Jarvis's own browser profile. You log in once, and the agents' `browser` tool stays logged in. |
 
@@ -121,7 +135,7 @@ Example: add `https://jobs.example.com/mcp`. Jarvis finds its auth server (say `
 
 "Ask" (read-only) chats always get only the read-only tools. Every call is logged to `connections-audit.jsonl`; Settings → Connections → *Recent agent activity* shows the log.
 
-Tests: `npx tsx scripts/connections-test.mts` covers OAuth against a mock server; add `--live <mcp-url>` to also check discovery against a real server. `pnpm build && node scripts/connections-e2e.mts` runs the whole proxy path in Electron: vault, refresh, policies, approvals and audit.
+Tests: `npx tsx scripts/connections-test.mts` covers OAuth against a mock server; add `--live <mcp-url>` to also check discovery against a real server. `pnpm build && node scripts/connections-e2e.mts` runs the whole proxy path in Electron: vault, refresh, policies, approvals and audit. `npx tsx scripts/onboarding-test.mts` checks the catalog, API request targets and question forms; `--live` probes every catalog endpoint. `pnpm build && node scripts/onboarding-e2e.mts` runs forms, connect cards (key retry, decline, sign-in) and `api_request` in Electron.
 
 ## Memory & knowledge
 
@@ -131,16 +145,17 @@ Jarvis keeps a local SQLite store (`~/Library/Application Support/jarvis/jarvis.
 - **Knowledge**: folders you add (notes, docs, repos), chunked and indexed incrementally.
 - **Retrieval**: hybrid BM25 (FTS5) + embeddings (Ollama `embeddinggemma`), merged with reciprocal rank fusion. Without Ollama it runs keyword-only.
 - **Learning**: after each turn, Jev decides whether you said something worth remembering (`noul` question). If so, Claude Haiku runs with no tools, MCP, hooks or saved session, or a local Ollama model if you choose that, and returns add/update operations. Near-duplicates (cosine > 0.92) update the existing memory instead of adding a new one.
+- **The interview**: Jarvis asks instead of waiting to pick things up. In a *Get to know me* chat it goes through who you are, what you work on, your tools, how you like to work and what you would hand off, a few forms at most, with options to click. Each answer is saved with `remember`, and the tools you name are connected right there. It runs after setup; later, **Memory → Interview me** (or the hint on the home screen while Jarvis knows little) starts another round that only asks about what is missing.
 - Manage everything in **Memory** (sidebar): edit, pin, forget, add folders, status.
 
 ## Setup + projects: Jarvis knows your work
 
-First launch opens a 4-step setup (Settings → App → *Run setup again…* reopens it):
+First launch opens one screen (Settings → App → *Run setup again…* reopens it):
 
-1. **You**: your name and what you do. Saved as pinned profile memories.
-2. **Access**: every source is read-only and off until you click *Allow*. Missing tools show how to set them up (`gh auth login`, a Linear key field, "open T3 Code"). You can also add Mac folders (notes, docs) here.
-3. **Focus**: Jarvis ranks your repos by your commits and agent sessions over 30 days, and guesses your code folder from where agents ran. Pick the 4–7 you're actively on. Duplicate clones of the same GitHub repo aren't preselected.
-4. **Learn**: first sync, then a brief for each focus project.
+- **Your name.** Saved as a pinned profile memory.
+- **What Jarvis may read.** Every source is read-only and off until you click *Allow*, or *Allow all*. Missing tools show how to set them up (`gh auth login`, a Linear key field, "open T3 Code"). Mac folders (notes, docs) can be added here too.
+
+*Continue* does the rest without more questions on that screen: Jarvis ranks your repos by your commits and agent sessions over 30 days, makes the busiest ones (up to five, one per GitHub repo) your focus projects, and starts the first sync and the briefs in the background. Change the pick any time in **Projects**. Then the interview chat opens (see Memory & knowledge), already knowing which repos you are active in.
 
 | Source | Reads |
 |---|---|
@@ -281,6 +296,8 @@ npx tsx scripts/automations-test.mts                                  # automati
 npx tsx scripts/webhooks-test.mts                                     # webhook filters, signatures, replay/coalesce, prompt block
 pnpm build && node scripts/automations-e2e.mts                        # automations in Electron with real Claude Code (haiku)
 pnpm build && node scripts/webhooks-e2e.mts                           # local relay + relay client + a real webhook-triggered run
+npx tsx scripts/onboarding-test.mts [--live]                          # service catalog, API request targets, question forms (+ probe every endpoint)
+pnpm build && node scripts/onboarding-e2e.mts                         # ask_user, connect cards, REST API connections in Electron
 JARVIS_DB_DIR=$(mktemp -d) npx tsx scripts/knowledge-test.mts [--github] [--brief]  # discovery, sync, loops, recall on this Mac's data
 ```
 

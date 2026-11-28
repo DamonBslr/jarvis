@@ -6224,3 +6224,354 @@ textarea.auto-prompt {
 .hook-sig .hook-grid .auto-field {
   grid-template-columns: 78px minmax(0, 1fr);
 }
+
+/* ---------- Cards from the agent: question forms (ask_user) and connect cards ----------
+   In the chat that asked they sit where the composer is; anywhere else they are a dialog. */
+.dock-card {
+  padding: 16px 18px 14px;
+  max-height: min(62vh, 560px);
+  overflow-y: auto;
+  animation: pop-in 0.2s var(--ease);
+}
+.dock-card h2 {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0 0 6px;
+}
+.dock-card .panel-actions {
+  margin-top: 14px;
+}
+.composer-stack:has(.dock-card) {
+  border-color: var(--accent-line);
+}
+.dock-card .approval-kicker,
+.approval.ask .approval-kicker {
+  color: var(--accent);
+}
+.approval.ask,
+.approval.connect {
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+}
+
+/* question form */
+.ask-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 2px;
+}
+.ask-q {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ask-question {
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+  text-wrap: pretty;
+}
+.ask-multi {
+  margin-left: 8px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--faint);
+}
+.ask-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ask-option {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-height: 32px;
+  justify-content: center;
+  padding: 5px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: left;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.ask-option small {
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.ask-option:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+.ask-option.on {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+}
+.ask-option.on small {
+  color: var(--muted);
+}
+.ask-option:focus-visible,
+.connect-option:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
+}
+.ask-input {
+  width: 100%;
+  background-color: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13.5px;
+  color: var(--text);
+  outline: none;
+}
+.ask-input:focus {
+  border-color: var(--accent);
+}
+.ask-input::placeholder {
+  color: var(--faint);
+}
+
+/* connect card */
+.connect-what {
+  margin: -4px 0 8px;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+.connect-note {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  color: var(--text-2);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.connect-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+.connect-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: none;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: left;
+  transition: background 0.12s, border-color 0.12s;
+}
+.connect-option:hover {
+  background: var(--hover);
+}
+.connect-option.on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.connect-radio {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--faint);
+}
+.connect-option.on .connect-radio {
+  border-color: var(--accent);
+  background: radial-gradient(circle, var(--accent) 0 3.5px, transparent 4px);
+}
+.connect-option-label {
+  flex: 1;
+  font-weight: 500;
+}
+.connect-option-kind {
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.connect-detail {
+  margin-top: 10px;
+}
+.connect-action {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.connect-steps {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-soft);
+  background: var(--code-bg);
+}
+.connect-steps ol {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+.connect-steps .ghost.small {
+  border-color: var(--line);
+  color: var(--accent);
+}
+.connect-detail .approval-secret {
+  margin: 0 0 8px;
+}
+.connect-detail .approval-url {
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.connect-policy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.panel-actions .connect-never {
+  margin-right: auto;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+.panel-actions .connect-never:hover {
+  color: var(--text-2);
+}
+
+/* a form Jarvis showed, kept in the transcript as question → answer */
+.msg.assistant > .asked {
+  margin-left: 26px;
+}
+.asked {
+  margin: 12px 0;
+  padding: 2px 0 2px 14px;
+  border-left: 2px solid var(--accent-line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.asked.skipped,
+.asked.waiting {
+  border-left-color: var(--line-strong);
+}
+.asked-q {
+  font-size: 13px;
+  color: var(--muted);
+}
+.asked-a {
+  font-size: 14px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.asked.skipped .asked-a,
+.asked.waiting .asked-a {
+  color: var(--faint);
+  font-style: italic;
+}
+
+/* a turn Jarvis started itself */
+.msg.kickoff {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 18px;
+  font-size: 12px;
+  color: var(--faint);
+}
+.msg.kickoff::before,
+.msg.kickoff::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line-soft);
+}
+
+/* home: offer the interview while Jarvis knows little */
+.empty-intro {
+  margin-top: 18px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 13px;
+  transition: background 0.12s;
+}
+.empty-intro:hover {
+  background: rgba(108, 200, 218, 0.18);
+}
+.empty-intro span {
+  margin-left: 4px;
+}
+
+/* first-run setup, one screen */
+.onboard-card.intro {
+  margin-top: max(8px, calc(50vh - 400px));
+}
+.onboard-sources-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 26px 0 4px;
+}
+.onboard-sources-head h3 {
+  margin: 0;
+}
+.onboard-sources-head .ghost.small {
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+}
+.onboard-more {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.onboard-more summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+.onboard-more .folders {
+  margin-top: 10px;
+}
+
+/* the way on stays in reach however long the list of sources is */
+.onboard-card.intro .onboard-actions {
+  position: sticky;
+  bottom: -60px;
+  margin: 24px -20px -60px;
+  padding: 16px 20px 28px;
+  background: linear-gradient(to bottom, transparent, var(--bg) 28%);
+}
+
+/* quick bar: the window follows its content, so make room for a form or connect card while one is open */
+.quick-root.has-card {
+  min-height: 540px;
+}
+html.is-quick .approval.ask,
+html.is-quick .approval.connect {
+  max-height: calc(100vh - 24px);
+}
