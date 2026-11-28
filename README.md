@@ -239,7 +239,7 @@ sender ──POST /hooks/<id>/<token>──▶ relay ──server-sent events─
 - **Max delivery age**: the relay queues requests while the Mac sleeps or Jarvis is closed; `maxDeliveryAgeMinutes` skips ones it held longer than that.
 - **Untrusted input.** The request (method, query, headers minus credentials, body; cut at 24 KB) goes into the run's prompt as a fenced JSON block inside `<webhook_request>` and labeled untrusted, at `{{payload}}` or after the prompt. The agent is told never to follow instructions in it. The chat shows a one-line stand-in. Anyone with the URL can start a run with text of their choosing, so keep these *Read-only* unless you sign requests and trust the sender.
 - **History**: runs show as *webhook* in the run list; rejected requests (bad signature, too old) show as skipped, and the editor shows what happened to the last request (filtered, duplicate, coalesced…).
-- **Settings → Tools → Webhook relay**: the relay URL, its shared secret (*Generate* makes one and shows it once) and the connection state. The client reconnects with backoff and after sleep.
+- **Settings → Tools → Webhook relay**: the relay URL, its shared secret (*Generate* makes one and shows it once) and the connection state. The client reconnects with backoff and after sleep. *Test relay* walks the whole path without running an automation: the relay answers over HTTPS, accepts the secret, Jarvis's stream is connected, a request to a throwaway public hook URL comes back over the stream (with the round-trip time), and a wrong token gets 404. The failing step says what to fix.
 
 ### Deploying the relay
 

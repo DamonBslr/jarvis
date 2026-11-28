@@ -597,6 +597,13 @@ export interface WebhookDeliveryNote {
   detail?: string
 }
 
+/** Result of Settings → Tools → Webhook relay → Test: one line per check, in order. */
+export interface WebhookRelayTest {
+  ok: boolean
+  at: number
+  steps: { label: string; ok: boolean; detail?: string; ms?: number }[]
+}
+
 export interface WebhookRelayStatus {
   /** Relay URL from Settings ('' = not set up). */
   url: string
@@ -815,6 +822,8 @@ export interface JarvisApi {
     /** Shared secret Jarvis uses to connect to the relay (null removes it). */
     setRelaySecret(secret: string | null): Promise<void>
     reconnect(): Promise<void>
+    /** Round trip through the relay without running an automation. */
+    test(): Promise<WebhookRelayTest>
     onStatus(cb: (s: WebhookRelayStatus) => void): () => void
   }
   connections: {

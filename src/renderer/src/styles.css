@@ -6342,6 +6342,64 @@ textarea.auto-prompt {
   border-color: var(--accent);
 }
 
+/* settings: relay self-test */
+.form-group > .relay-test {
+  margin: 0 14px 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 12.5px;
+}
+.relay-test.ok {
+  border-color: rgba(95, 207, 143, 0.3);
+}
+.relay-test.fail {
+  border-color: rgba(238, 128, 128, 0.3);
+}
+.relay-test-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  font-weight: 500;
+  color: var(--text);
+}
+.relay-test ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.relay-test li {
+  display: grid;
+  grid-template-columns: 16px auto 1fr;
+  column-gap: 8px;
+  align-items: baseline;
+}
+.relay-test-mark {
+  font-weight: 600;
+}
+.relay-test li.ok .relay-test-mark {
+  color: var(--ok);
+}
+.relay-test li.fail .relay-test-mark,
+.relay-test li.fail .relay-test-detail {
+  color: var(--err);
+}
+.relay-test-label {
+  color: var(--text-2);
+}
+.relay-test-detail {
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+.relay-status .ghost.small {
+  border-color: var(--line);
+}
+
 /* ---------- Agent input requests (request_input, use_secret) ---------- */
 .approval.input-ask .approval-kicker {
   color: var(--accent);

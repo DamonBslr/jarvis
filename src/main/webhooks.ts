@@ -12,7 +12,7 @@ import { app, powerMonitor } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Automation, AutomationView, WebhookDeliveryNote, WebhookRelayStatus } from '@shared/types'
+import type { Automation, AutomationView, WebhookDeliveryNote, WebhookRelayStatus, WebhookRelayTest } from '@shared/types'
 import * as store from './store'
 import { getSecret, secretNames, setSecret } from './secrets'
 import { getAutomation, isBusy, listAutomations, recordSkipped, runAutomation, setWebhookBridge } from './automations'
@@ -193,8 +193,10 @@ export async function registerHooks(): Promise<void> {
     const t = await tokenFor(a.id, true)
     if (t) hooks.push({ id: a.id, tokenSha256: createHash('sha256').update(t).digest('hex') })
   }
+  const count = hooks.length
+  if (probe) hooks.push({ id: probe.id, tokenSha256: createHash('sha256').update(probe.token).digest('hex') })
   await relayFetch(cfg, '/client/hooks', { method: 'PUT', body: JSON.stringify({ hooks }) })
-  setStatus({ hooks: hooks.length })
+  setStatus({ hooks: count })
 }
 
 const sleep = (ms: number, gen: number) =>
@@ -336,6 +338,11 @@ async function flushAcks(cfg: { url: string; secret: string }) {
 
 /** Decide one delivery and remember the outcome. Exported for tests. */
 export async function handle(d: RelayDelivery): Promise<WebhookDeliveryNote | null> {
+  if (probe && d.hookId === probe.id) {
+    probe.arrived(d)
+    return null
+  }
+  if (d.hookId === PROBE_ID) return null // a late probe from an earlier test: just ack it
   const s = await loadState()
   if (s.processed[d.id]) return null
   s.processed[d.id] = Date.now()
@@ -366,6 +373,103 @@ export async function handle(d: RelayDelivery): Promise<WebhookDeliveryNote | nu
   else notifyChanged()
   pump()
   return decision.note
+}
+
+// ---- relay self-test (Settings → Tools → Webhook relay → Test) ------------------------------
+
+const PROBE_ID = 'jarvis-relay-test'
+/** While a test runs: a throwaway hook registered next to the real ones. */
+let probe: { id: string; token: string; nonce: string; arrived: (d: RelayDelivery) => void } | null = null
+
+/**
+ * Walk the whole path a real webhook takes, without running an automation: the relay answers, accepts the
+ * secret, Jarvis's stream is up, a request to a public hook URL comes back over the stream, and a wrong token
+ * is turned away. The probe hook is unregistered afterwards.
+ */
+export async function testRelay(): Promise<WebhookRelayTest> {
+  const steps: WebhookRelayTest['steps'] = []
+  const step = async (label: string, fn: () => Promise<string | void>): Promise<boolean> => {
+    const t0 = Date.now()
+    try {
+      const detail = await fn()
+      steps.push({ label, ok: true, detail: detail || undefined, ms: Date.now() - t0 })
+      return true
+    } catch (err) {
+      steps.push({ label, ok: false, detail: friendly(err), ms: Date.now() - t0 })
+      return false
+    }
+  }
+  const done = () => ({ ok: steps.every((x) => x.ok), steps, at: Date.now() })
+
+  const settings = await store.getSettings()
+  let url = ''
+  const configured = await step('Relay URL and secret are set', async () => {
+    url = normalizeRelayUrl(settings.webhookRelayUrl ?? '')
+    if (!url) throw new Error('No relay URL in Settings')
+    if (!(await getSecret(RELAY_SECRET))) throw new Error('No relay secret stored')
+    return url
+  })
+  if (!configured) return done()
+  const cfg = (await relayConfig())!
+
+  const reachable = await step('Relay answers', async () => {
+    const res = await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(10_000) })
+    const body = (await res.json().catch(() => null)) as { service?: string } | null
+    if (!res.ok || body?.service !== 'jarvis-relay') throw new Error(`${url}/healthz answered ${res.status}, not the Jarvis relay`)
+    return url.startsWith('https://') ? 'HTTPS certificate accepted' : 'Plain HTTP (local only)'
+  })
+  if (!reachable) return done()
+
+  const authed = await step('Relay accepts the secret', async () => {
+    const st = (await (await relayFetch(cfg, '/client/status')).json()) as { hooks: number; queued: number }
+    return `${st.hooks} hook${st.hooks === 1 ? '' : 's'} registered, ${st.queued} queued`
+  })
+  if (!authed) return done()
+
+  const connected = await step('Jarvis is connected', async () => {
+    if (status.state !== 'connected') restart()
+    const end = Date.now() + 10_000
+    while (status.state !== 'connected') {
+      if (Date.now() > end) throw new Error(status.error ?? 'The event stream did not connect')
+      await new Promise((r) => setTimeout(r, 200))
+    }
+  })
+  if (!connected) return done()
+
+  const nonce = randomBytes(9).toString('base64url')
+  let arrived!: (d: RelayDelivery) => void
+  const back = new Promise<RelayDelivery>((r) => (arrived = r))
+  probe = { id: PROBE_ID, token: randomBytes(24).toString('base64url'), nonce, arrived: (d) => arrived(d) }
+  const hookUrl = `${url}/hooks/${probe.id}/${probe.token}`
+  try {
+    if (!(await step('Test hook registered', () => registerHooks()))) return done()
+    const t0 = Date.now()
+    const sent = await step('Public URL accepts a request', async () => {
+      const res = await fetch(hookUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'user-agent': 'Jarvis relay test' },
+        body: JSON.stringify({ test: nonce }),
+        signal: AbortSignal.timeout(10_000)
+      })
+      if (res.status !== 202) throw new Error(`Answered ${res.status}`)
+    })
+    if (sent)
+      await step('Request came back to Jarvis', async () => {
+        const d = await Promise.race([back, new Promise<null>((r) => setTimeout(() => r(null), 15_000))])
+        if (!d) throw new Error('Nothing arrived over the stream within 15 s (a proxy buffering server-sent events?)')
+        const body = JSON.parse(Buffer.from(d.body, 'base64').toString('utf8')) as { test?: string }
+        if (body.test !== nonce) throw new Error('A different request arrived')
+        return `Round trip ${Date.now() - t0} ms`
+      })
+    await step('Wrong token is turned away', async () => {
+      const res = await fetch(`${url}/hooks/${PROBE_ID}/${randomBytes(24).toString('base64url')}`, { method: 'POST', body: '{}', signal: AbortSignal.timeout(10_000) })
+      if (res.status !== 404) throw new Error(`Answered ${res.status} instead of 404`)
+    })
+  } finally {
+    probe = null
+    await registerHooks().catch(() => {})
+  }
+  return done()
 }
 
 // ---- running ---------------------------------------------------------------------------

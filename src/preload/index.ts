@@ -97,6 +97,7 @@ const api: JarvisApi = {
     status: () => ipcRenderer.invoke('webhooks:status'),
     setRelaySecret: (secret) => ipcRenderer.invoke('webhooks:setRelaySecret', secret),
     reconnect: () => ipcRenderer.invoke('webhooks:reconnect'),
+    test: () => ipcRenderer.invoke('webhooks:test'),
     onStatus: (cb) => subscribe<[WebhookRelayStatus]>('jarvis:webhook-status', cb)
   },
   connections: {

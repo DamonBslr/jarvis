@@ -366,6 +366,7 @@ function registerIpc() {
     webhooks.setRelaySecret(typeof secret === 'string' ? secret : null)
   )
   ipcMain.handle('webhooks:reconnect', () => webhooks.reconnect())
+  ipcMain.handle('webhooks:test', () => webhooks.testRelay())
 
   // Connections: services agents use with your access (OAuth sign-in opens your browser).
   const openSignIn = async (url: string) => {

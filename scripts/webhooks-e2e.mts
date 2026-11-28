@@ -193,7 +193,23 @@ async function electronMain() {
     const fresh = (await autos.automationViews()).find((a) => a.id === id)!.webhook!.url!
     ok(fresh !== url && (await fetch(url)).status === 404 && (await fetch(fresh)).status === 200, 'regenerated token: old URL 404, new URL 200')
 
-    // 8) Pausing unregisters the hook.
+    // 8) Settings → Test relay: full round trip through the probe hook, no automation runs.
+    const runsBefore = (await history()).length
+    const hooksBefore = (await relayStatus()).hooks
+    const test = await hooks.testRelay()
+    ok(test.ok && test.steps.length === 8, `relay self-test passes (${test.steps.map((x) => (x.ok ? '✓' : `✕ ${x.label}: ${x.detail}`)).join(' ')})`)
+    ok(/Round trip \d+ ms/.test(test.steps.find((x) => x.label === 'Request came back to Jarvis')?.detail ?? ''), 'self-test measured the round trip')
+    ok((await history()).length === runsBefore, 'self-test started no run')
+    ok((await relayStatus()).hooks === hooksBefore, 'probe hook unregistered afterwards')
+    await secrets.setSecret('webhook-relay', 'x'.repeat(32))
+    const bad = await hooks.testRelay()
+    const failed = bad.steps.find((x) => !x.ok)
+    ok(!bad.ok && failed?.label === 'Relay accepts the secret' && /rejected the secret/.test(failed.detail ?? ''), `wrong secret: test stops at "${failed?.label}" (${failed?.detail})`)
+    await secrets.setSecret('webhook-relay', RELAY_SECRET)
+    hooks.restart()
+    ok(await until(() => relay?.state === 'connected'), 'reconnects with the right secret')
+
+    // 9) Pausing unregisters the hook.
     await autos.saveAutomation({ ...(await autos.getAutomation(id))!, enabled: false })
     ok(await until(async () => (await fetch(fresh)).status === 404), 'paused automation: URL answers 404')
   } catch (err) {
