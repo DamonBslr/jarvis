@@ -46,7 +46,8 @@ export const DEFAULT_SETTINGS: Settings = {
   syncIntervalMin: 20,
   projectBriefs: true,
   codeRoots: [],
-  webhookRelayUrl: ''
+  webhookRelayUrl: '',
+  autoStartServices: []
 }
 
 async function atomicWrite(path: string, data: string) {

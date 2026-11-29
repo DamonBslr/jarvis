@@ -74,6 +74,7 @@ export function MemoryPanel({ onClose, onInterview }: { onClose: () => void; onI
   const [sources, setSources] = useState<KnowledgeSource[]>([])
   const [status, setStatus] = useState<MemoryStatus | null>(null)
   const [services, setServices] = useState<Partial<Record<ServiceId, ServiceState>>>({})
+  const [autoStart, setAutoStart] = useState<ServiceId[]>([])
   const [newText, setNewText] = useState('')
   const [newType, setNewType] = useState<MemoryType>('preference')
   const [adding, setAdding] = useState(false)
@@ -89,6 +90,10 @@ export function MemoryPanel({ onClose, onInterview }: { onClose: () => void; onI
     void api.status().then(setStatus)
     return api.onSourcesChanged(() => void loadSources())
   }, [loadSources])
+  useEffect(() => {
+    void window.jarvis.getSettings().then((s) => setAutoStart(s.autoStartServices))
+    return window.jarvis.onSettingsChanged((s) => setAutoStart(s.autoStartServices))
+  }, [])
   useEffect(() => {
     void window.jarvis.services.states().then((list) => setServices(Object.fromEntries(list.map((s) => [s.id, s]))))
     return window.jarvis.services.onState((s) => {
@@ -232,6 +237,7 @@ export function MemoryPanel({ onClose, onInterview }: { onClose: () => void; onI
                   online={status.jev.online}
                   service={services.jev}
                   serviceId="jev"
+                  autoStart={autoStart.includes('jev')}
                 />
                 <StatusRow
                   ok={status.embeddings.online}
@@ -244,6 +250,7 @@ export function MemoryPanel({ onClose, onInterview }: { onClose: () => void; onI
                   online={status.embeddings.online}
                   service={services.ollama}
                   serviceId="ollama"
+                  autoStart={autoStart.includes('ollama')}
                 />
                 <StatusRow
                   ok={status.learner.engine !== 'off'}
@@ -271,7 +278,8 @@ function StatusRow({
   detail,
   online,
   service,
-  serviceId
+  serviceId,
+  autoStart
 }: {
   ok: boolean
   title: string
@@ -279,6 +287,7 @@ function StatusRow({
   online?: boolean
   service?: ServiceState
   serviceId?: ServiceId
+  autoStart?: boolean
 }) {
   const busy = service?.state === 'starting' || service?.state === 'stopping'
   const failed = service?.state === 'error'
@@ -301,6 +310,16 @@ function StatusRow({
           </div>
         )}
         {failed && !online && service.detail && <div className="mem-meta error-inline">{service.detail}</div>}
+        {serviceId && (
+          <label className="status-auto">
+            <input
+              type="checkbox"
+              checked={!!autoStart}
+              onChange={(e) => void window.jarvis.services.setAutoStart(serviceId, e.target.checked)}
+            />
+            Start with Jarvis
+          </label>
+        )}
       </div>
       {serviceId && (canStart || canStop || busy) && (
         <div className="status-actions">

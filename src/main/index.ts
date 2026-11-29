@@ -282,9 +282,20 @@ function registerIpc() {
   // Optional local helpers (Jev classifier, Ollama embeddings) started from the Status tab.
   initServices((s) => broadcast('jarvis:service-state', s))
   ipcMain.handle('services:states', () => serviceStates())
+  const serviceId = (id: unknown): ServiceId => {
+    if (id !== 'jev' && id !== 'ollama') throw new Error(`Unknown service: ${String(id)}`)
+    return id
+  }
   ipcMain.handle('services:start', async (_e, id: ServiceId) => {
-    if (id !== 'jev' && id !== 'ollama') throw new Error(`Unknown service: ${id}`)
-    void startService(id, await store.getSettings())
+    void startService(serviceId(id), await store.getSettings())
+  })
+  ipcMain.handle('services:setAutoStart', async (_e, id: ServiceId, on: boolean) => {
+    const before = await store.getSettings()
+    const list = before.autoStartServices.filter((x) => x !== serviceId(id))
+    const s = { ...before, autoStartServices: on ? [...list, id] : list }
+    await store.saveSettings(s)
+    broadcast('jarvis:settings-changed', s)
+    if (on) void startService(id, s)
   })
   ipcMain.handle('services:stop', (_e, id: ServiceId) => stopService(id))
 
@@ -609,6 +620,8 @@ app.whenReady().then(async () => {
     }
   })
   devScreenshot()
+  // Helpers the user asked to launch with Jarvis (no-ops when they're already running).
+  if (!process.env.JARVIS_SCREENSHOT) for (const id of settings.autoStartServices) void startService(id, settings)
 
   app.on('activate', () => showMain())
 })

@@ -67,6 +67,7 @@ const api: JarvisApi = {
     start: (id) => ipcRenderer.invoke('services:start', id),
     stop: (id) => ipcRenderer.invoke('services:stop', id),
     states: () => ipcRenderer.invoke('services:states'),
+    setAutoStart: (id, on) => ipcRenderer.invoke('services:setAutoStart', id, on),
     onState: (cb) => subscribe<[ServiceState]>('jarvis:service-state', cb)
   },
   onConversationsChanged: (cb) => subscribe<[]>('jarvis:conversations-changed', cb),

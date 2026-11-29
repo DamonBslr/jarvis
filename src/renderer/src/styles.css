@@ -1848,6 +1848,18 @@ button.chip:hover {
 .status-main .progress {
   margin-top: 8px;
 }
+.status-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.status-auto input {
+  margin: 0;
+}
 .status-actions {
   flex: none;
   align-self: center;

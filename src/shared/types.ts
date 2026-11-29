@@ -495,6 +495,8 @@ export interface Settings {
   codeRoots: string[]
   /** Public webhook relay Jarvis connects to, e.g. https://relay.example.com ('' = webhooks off). Secret in the keychain. */
   webhookRelayUrl: string
+  /** Local helpers to launch when Jarvis starts (skipped if already running). */
+  autoStartServices: ServiceId[]
 }
 
 // ---- Knowledge: projects + activity from every connected source -----------------------------
@@ -845,6 +847,8 @@ export interface JarvisApi {
     start(id: ServiceId): Promise<void>
     stop(id: ServiceId): Promise<void>
     states(): Promise<ServiceState[]>
+    /** Remember to launch it with Jarvis; turning it on also starts it now. */
+    setAutoStart(id: ServiceId, on: boolean): Promise<void>
     onState(cb: (s: ServiceState) => void): () => void
   }
   /** Conversations written by another window or an automation. */

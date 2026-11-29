@@ -72,7 +72,8 @@ const settings: Settings = {
   syncIntervalMin: 30,
   projectBriefs: true,
   codeRoots: ['~/code'],
-  webhookRelayUrl: 'https://relay.example.com'
+  webhookRelayUrl: 'https://relay.example.com',
+  autoStartServices: ['ollama']
 }
 
 const tool = (id: string, name: string, input: object, output: string, isError = false) => ({
@@ -467,6 +468,7 @@ const api: JarvisApi = {
   services: {
     start: noop,
     stop: noop,
+    setAutoStart: noop,
     states: ok(
       params.has('offline')
         ? [{ id: 'ollama', state: 'starting', owned: true, detail: 'Downloading nomic-embed-text: pulling 970aa74c0a90', progress: 0.42 }]
