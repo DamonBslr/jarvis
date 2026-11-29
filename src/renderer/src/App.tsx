@@ -160,6 +160,11 @@ const LiveIcon = () => (
   </svg>
 )
 
+interface QueuedMessage {
+  id: string
+  text: string
+}
+
 interface ActiveRun {
   runId: string
   convId: string
@@ -177,6 +182,10 @@ export function App() {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [runs, setRuns] = useState<Record<string, ActiveRun>>({}) // keyed by convId
   const [draft, setDraft] = useState('')
+  /** Messages typed while a chat was busy, sent one by one as its runs finish. Keyed by convId. */
+  const [queued, setQueued] = useState<Record<string, QueuedMessage[]>>({})
+  /** Chats whose queue waits for the user: they pressed Stop, so nothing goes out on its own. */
+  const [held, setHeld] = useState<Set<string>>(new Set())
   const [showSettings, setShowSettings] = useState(false)
   const [showMemory, setShowMemory] = useState(false)
   const [showAutomations, setShowAutomations] = useState(false)
@@ -797,8 +806,76 @@ export function App() {
   }
 
   const cancel = useCallback(() => {
-    if (activeRun) void api.cancel(activeRun.runId)
-  }, [activeRun])
+    if (!activeRun) return
+    // Stop means stop: queued follow-ups wait until the user sends one.
+    if (queued[activeRun.convId]?.length) setHeld((h) => new Set(h).add(activeRun.convId))
+    void api.cancel(activeRun.runId)
+  }, [activeRun, queued])
+
+  const release = (convId: string) =>
+    setHeld((h) => {
+      if (!h.has(convId)) return h
+      const next = new Set(h)
+      next.delete(convId)
+      return next
+    })
+
+  /** Send after the current run in this chat finishes. */
+  const enqueue = useCallback((convId: string, text: string) => {
+    setQueued((q) => ({ ...q, [convId]: [...(q[convId] ?? []), { id: uid(), text }] }))
+  }, [])
+
+  /** Send now: stop the current run and continue the same session with this message. */
+  const steer = useCallback(
+    (convId: string, text: string, queuedId?: string) => {
+      setQueued((q) => {
+        const rest = (q[convId] ?? []).filter((m) => m.id !== queuedId)
+        return { ...q, [convId]: [{ id: queuedId ?? uid(), text }, ...rest] }
+      })
+      release(convId)
+      const run = runsRef.current[convId]
+      if (run) void api.cancel(run.runId)
+    },
+    []
+  )
+
+  const unqueue = useCallback((convId: string, id: string) => {
+    setQueued((q) => ({ ...q, [convId]: (q[convId] ?? []).filter((m) => m.id !== id) }))
+  }, [])
+
+  /** Composer submit: send when idle; while busy queue it (or steer with ⌘Enter). */
+  const submit = useCallback(
+    (mode: 'queue' | 'steer' = 'queue') => {
+      const text = draft.trim()
+      if (!text) return
+      if (!active || !runs[active.id]) {
+        if (active) release(active.id)
+        return void send()
+      }
+      setDraft('')
+      if (mode === 'steer') steer(active.id, text)
+      else enqueue(active.id, text)
+    },
+    [draft, active, runs, send, steer, enqueue]
+  )
+
+  // A chat went idle with messages waiting: send the next one.
+  useEffect(() => {
+    for (const [convId, list] of Object.entries(queued)) {
+      if (!list.length || runs[convId] || held.has(convId)) continue
+      const conv = convsRef.current.find((c) => c.id === convId)
+      if (!conv) {
+        setQueued((q) => {
+          const { [convId]: _, ...rest } = q
+          return rest
+        })
+        continue
+      }
+      const [next] = list
+      setQueued((q) => ({ ...q, [convId]: (q[convId] ?? []).filter((m) => m.id !== next.id) }))
+      void sendRef.current(next.text, conv)
+    }
+  }, [queued, runs, held])
 
   // The workbench stays out of the way on an empty chat unless it is opened there explicitly.
   const isEmpty = !active || active.messages.length === 0
@@ -860,6 +937,10 @@ export function App() {
 
   const removeConversation = async (id: string) => {
     const r = runs[id]
+    setQueued((q) => {
+      const { [id]: _, ...rest } = q
+      return rest
+    })
     if (r) await api.cancel(r.runId)
     await api.deleteConversation(id)
     setConvs((prev) => prev.filter((c) => c.id !== id))
@@ -1202,6 +1283,40 @@ export function App() {
                 </button>
               </div>
             ) : (
+              <>
+              {active && !!queued[active.id]?.length && (
+                <ul className="queue" aria-label="Queued messages">
+                  {queued[active.id].map((m, i) => (
+                    <li key={m.id} className="queue-item">
+                      <span className="queue-tag">{i === 0 && held.has(active.id) ? 'Paused' : 'Queued'}</span>
+                      <span className="queue-text" title={m.text}>
+                        {m.text}
+                      </span>
+                      <button
+                        className="text-btn"
+                        onClick={() => steer(active.id, m.text, m.id)}
+                        title={activeRun ? 'Stop the current answer and send this now' : 'Send this now'}
+                      >
+                        {activeRun ? 'Steer' : 'Send'}
+                      </button>
+                      <button
+                        className="text-btn"
+                        onClick={() => {
+                          unqueue(active.id, m.id)
+                          setDraft((d) => (d.trim() ? `${d.trimEnd()}\n${m.text}` : m.text))
+                          inputRef.current?.focus()
+                        }}
+                        title="Move back into the composer"
+                      >
+                        Edit
+                      </button>
+                      <button className="icon" onClick={() => unqueue(active.id, m.id)} title="Remove" aria-label="Remove">
+                        <IconX size={13} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <div className="composer-box">
                 <textarea
                   ref={inputRef}
@@ -1213,7 +1328,9 @@ export function App() {
                       ? 'Listening… pause or click the mic when done'
                       : dictation === 'transcribing'
                         ? 'Transcribing…'
-                        : active
+                        : activeRun
+                          ? 'Queue a follow-up (Enter) or steer (⌘Enter)…'
+                          : active
                           ? `Message ${PROVIDER_LABEL[active.provider]} in ${basename(active.cwd)}…`
                           : 'Ask Jarvis…'
                   }
@@ -1221,7 +1338,7 @@ export function App() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault()
-                      void send()
+                      submit(e.metaKey ? 'steer' : 'queue')
                     }
                   }}
                 />
@@ -1242,16 +1359,26 @@ export function App() {
                 >
                   <LiveIcon />
                 </button>
-                {activeRun ? (
+                {activeRun && draft.trim() ? (
+                  <>
+                    <button className="text-btn steer-btn" onClick={() => submit('steer')} title="Stop the current answer and send this now (⌘Enter)">
+                      Steer
+                    </button>
+                    <button className="send ready" onClick={() => submit('queue')} title="Queue: send when the current answer is done (Enter)" aria-label="Queue">
+                      <IconArrowUp size={16} />
+                    </button>
+                  </>
+                ) : activeRun ? (
                   <button className="stop" onClick={cancel} title="Stop (Esc)" aria-label="Stop">
                     <IconStop size={16} />
                   </button>
                 ) : (
-                  <button className={`send ${draft.trim() ? 'ready' : ''}`} onClick={() => void send()} disabled={!draft.trim()} title="Send (Enter)" aria-label="Send">
+                  <button className={`send ${draft.trim() ? 'ready' : ''}`} onClick={() => submit()} disabled={!draft.trim()} title="Send (Enter)" aria-label="Send">
                     <IconArrowUp size={16} />
                   </button>
                 )}
               </div>
+              </>
             )}
           </div>
           {isEmpty && !live && (

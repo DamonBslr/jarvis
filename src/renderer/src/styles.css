@@ -6859,3 +6859,57 @@ html.is-quick .approval.connect {
   flex-direction: column;
   gap: 4px;
 }
+
+/* Queued follow-ups: typed while the chat was busy, sent when it goes idle (or steered in now) */
+.queue {
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px 4px;
+  border-bottom: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 2px 0 8px;
+  border-radius: var(--radius-sm);
+}
+.queue-item:hover {
+  background: var(--hover);
+}
+.queue-tag {
+  flex: none;
+  font-size: 11px;
+  color: var(--faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.queue-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.queue-item .text-btn {
+  height: 26px;
+  flex: none;
+}
+.queue-item .icon {
+  flex: none;
+}
+.composer-box .steer-btn {
+  height: 32px;
+  padding: 0 10px;
+  color: var(--accent-strong);
+}
+.composer-box .steer-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}

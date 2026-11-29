@@ -385,7 +385,10 @@ const api: JarvisApi = {
   run: async (req) => {
     lastRunId = req.runId
   },
-  cancel: noop,
+  // Stopping a run ends it, like the real CLI being killed.
+  cancel: async (runId) => {
+    setTimeout(() => emit('event', runId, { kind: 'done' }), 30)
+  },
   onEvent: on('event'),
   onLearned: on('learned'),
   route: async () => ({ modeId: 'general', provider: 'claude', confidence: 0.8, via: 'heuristic' }),

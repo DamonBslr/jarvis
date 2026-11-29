@@ -88,6 +88,37 @@ const scenes: Scene[] = [
       await p.getByRole('checkbox', { name: /Notion/ }).click()
     }
   },
+  // Typed while a run works: Enter queues follow-ups above the composer, ⌘Enter / Steer sends one now.
+  {
+    name: '05i-queue',
+    url: '?scene=chat',
+    prep: async (p) => {
+      const box = p.locator('.composer textarea')
+      await box.fill('connect https://jobs.damonbasler.de/api/mcp')
+      await p.keyboard.press('Enter')
+      await p.waitForTimeout(200)
+      await box.fill('i got "error=invalid_redirect&error_description=invalid redirect uri"')
+      await p.keyboard.press('Enter')
+      await box.fill('also check the jobs service logs on Coolify')
+      await p.keyboard.press('Enter')
+      await box.fill('use the staging auth client instead')
+    }
+  },
+  {
+    name: '05j-queue-steered',
+    url: '?scene=chat',
+    prep: async (p) => {
+      const box = p.locator('.composer textarea')
+      await box.fill('connect https://jobs.damonbasler.de/api/mcp')
+      await p.keyboard.press('Enter')
+      await p.waitForTimeout(200)
+      await box.fill('first follow-up')
+      await p.keyboard.press('Enter')
+      await box.fill('steer: use the staging auth client instead')
+      await p.keyboard.press('Meta+Enter')
+      await p.waitForTimeout(300)
+    }
+  },
   { name: '06-projects', url: '?scene=chat', prep: click('Projects') },
   { name: '07-memory', url: '?scene=chat', prep: click('Memory') },
   {
