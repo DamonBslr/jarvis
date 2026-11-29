@@ -1841,6 +1841,17 @@ button.chip:hover {
   margin-top: 7px;
   flex: none;
 }
+.status-main {
+  flex: 1;
+  min-width: 0;
+}
+.status-main .progress {
+  margin-top: 8px;
+}
+.status-actions {
+  flex: none;
+  align-self: center;
+}
 .row-pair {
   display: flex;
   gap: 12px;

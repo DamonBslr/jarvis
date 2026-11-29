@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { KnowledgeSource, Memory, MemoryStatus, MemoryType } from '@shared/types'
+import type { KnowledgeSource, Memory, MemoryStatus, MemoryType, ServiceId, ServiceState } from '@shared/types'
 import { IconSearch, IconX } from './icons'
 import { timeAgo } from './knowledgeUi'
 
@@ -73,6 +73,7 @@ export function MemoryPanel({ onClose, onInterview }: { onClose: () => void; onI
   const [memories, setMemories] = useState<Memory[]>([])
   const [sources, setSources] = useState<KnowledgeSource[]>([])
   const [status, setStatus] = useState<MemoryStatus | null>(null)
+  const [services, setServices] = useState<Partial<Record<ServiceId, ServiceState>>>({})
   const [newText, setNewText] = useState('')
   const [newType, setNewType] = useState<MemoryType>('preference')
   const [adding, setAdding] = useState(false)
@@ -88,6 +89,14 @@ export function MemoryPanel({ onClose, onInterview }: { onClose: () => void; onI
     void api.status().then(setStatus)
     return api.onSourcesChanged(() => void loadSources())
   }, [loadSources])
+  useEffect(() => {
+    void window.jarvis.services.states().then((list) => setServices(Object.fromEntries(list.map((s) => [s.id, s]))))
+    return window.jarvis.services.onState((s) => {
+      setServices((prev) => ({ ...prev, [s.id]: s }))
+      // Re-check health once a helper comes up or goes away so the dots follow.
+      if (s.state === 'running' || s.state === 'stopped' || s.state === 'error') void api.status().then(setStatus)
+    })
+  }, [])
 
   const add = async () => {
     if (!newText.trim()) return
@@ -218,8 +227,11 @@ export function MemoryPanel({ onClose, onInterview }: { onClose: () => void; onI
                   detail={
                     status.jev.online
                       ? `${status.jev.model ?? 'online'} at ${status.jev.url} — routes messages and decides what to remember`
-                      : `offline at ${status.jev.url}. Keyword fallback in use. Start it with: uvx --from "jev-style[mlx]" jev-style serve`
+                      : `offline at ${status.jev.url}. Keyword fallback in use. Runs: uvx --from "jev-style[mlx]" jev-style serve`
                   }
+                  online={status.jev.online}
+                  service={services.jev}
+                  serviceId="jev"
                 />
                 <StatusRow
                   ok={status.embeddings.online}
@@ -227,8 +239,11 @@ export function MemoryPanel({ onClose, onInterview }: { onClose: () => void; onI
                   detail={
                     status.embeddings.online
                       ? `Ollama ${status.embeddings.model}`
-                      : `keyword-only. For meaning-based recall: ollama serve && ollama pull ${status.embeddings.model}`
+                      : `keyword-only. For meaning-based recall Jarvis starts Ollama and pulls ${status.embeddings.model}`
                   }
+                  online={status.embeddings.online}
+                  service={services.ollama}
+                  serviceId="ollama"
                 />
                 <StatusRow
                   ok={status.learner.engine !== 'off'}
@@ -250,14 +265,56 @@ export function MemoryPanel({ onClose, onInterview }: { onClose: () => void; onI
   )
 }
 
-function StatusRow({ ok, title, detail }: { ok: boolean; title: string; detail: string }) {
+function StatusRow({
+  ok,
+  title,
+  detail,
+  online,
+  service,
+  serviceId
+}: {
+  ok: boolean
+  title: string
+  detail: string
+  online?: boolean
+  service?: ServiceState
+  serviceId?: ServiceId
+}) {
+  const busy = service?.state === 'starting' || service?.state === 'stopping'
+  const failed = service?.state === 'error'
+  const canStart = !!serviceId && !online && !busy
+  const canStop = !!serviceId && !!service?.owned && (online || service.state === 'starting')
+  const pct = service?.progress !== undefined ? Math.round(service.progress * 100) : null
   return (
     <div className="status-row">
-      <span className={`health-dot ${ok ? 'ok' : 'off'}`} />
-      <div>
+      <span className={`health-dot ${ok ? 'ok' : busy ? 'warn' : 'off'}`} />
+      <div className="status-main">
         <div>{title}</div>
-        <div className="mem-meta">{detail}</div>
+        {busy ? (
+          <div className="mem-meta">{service.detail ?? (service.state === 'stopping' ? 'Stopping…' : 'Starting…')}</div>
+        ) : (
+          <div className="mem-meta">{detail}</div>
+        )}
+        {busy && pct !== null && (
+          <div className="progress">
+            <div style={{ width: `${pct}%` }} />
+          </div>
+        )}
+        {failed && !online && service.detail && <div className="mem-meta error-inline">{service.detail}</div>}
       </div>
+      {serviceId && (canStart || canStop || busy) && (
+        <div className="status-actions">
+          {canStop ? (
+            <button className="ghost" onClick={() => void window.jarvis.services.stop(serviceId)}>
+              {service?.state === 'starting' ? 'Cancel' : 'Stop'}
+            </button>
+          ) : (
+            <button className="ghost" disabled={busy} onClick={() => void window.jarvis.services.start(serviceId)}>
+              {busy ? (pct !== null ? `${pct}%` : 'Starting…') : failed ? 'Retry' : 'Start'}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

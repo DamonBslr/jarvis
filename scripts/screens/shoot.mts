@@ -90,6 +90,14 @@ const scenes: Scene[] = [
   },
   { name: '06-projects', url: '?scene=chat', prep: click('Projects') },
   { name: '07-memory', url: '?scene=chat', prep: click('Memory') },
+  {
+    name: '07b-memory-status-offline',
+    url: '?scene=chat&offline=1',
+    prep: async (p) => {
+      await click('Memory')(p)
+      await click('status')(p)
+    }
+  },
   { name: '08-automations', url: '?scene=chat', prep: click('Automations') },
   {
     name: '08b-automation-edit',

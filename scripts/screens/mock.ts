@@ -457,13 +457,26 @@ const api: JarvisApi = {
       // ?thin=1: Jarvis knows little yet, so home offers the interview.
       memories: params.has('thin') ? 2 : memories.length,
       chunks: 1890,
-      jev: { online: true, url: 'http://127.0.0.1:8765', model: 'jev-mini' },
-      embeddings: { online: true, model: 'nomic-embed-text' },
-      learner: { engine: 'claude' }
+      // ?offline=1: helpers down, one being started from the Status tab.
+      jev: { online: !params.has('offline'), url: 'http://127.0.0.1:8765', model: 'jev-mini' },
+      embeddings: { online: !params.has('offline'), model: 'nomic-embed-text' },
+      learner: { engine: 'claude', detail: 'Claude Haiku via your subscription (lean: no tools/MCP/hooks)' }
     }),
     onSourcesChanged: on('sources')
   },
+  services: {
+    start: noop,
+    stop: noop,
+    states: ok(
+      params.has('offline')
+        ? [{ id: 'ollama', state: 'starting', owned: true, detail: 'Downloading nomic-embed-text: pulling 970aa74c0a90', progress: 0.42 }]
+        : []
+    ),
+    onState: on('service')
+  },
   onConversationsChanged: on('convs'),
+  onRemoteRun: on('remoteRun'),
+  onApprovalClosed: on('approvalClosed'),
   onOpenConversation: on('openConv'),
   onOpenPanel: on('panel'),
   quick: { hide: noop, resize: noop, pin: noop, openInMain: noop, onShow: on('quickShow') },

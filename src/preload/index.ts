@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AgentEvent, ApprovalRequest, AutomationRunEvent, JarvisApi, LearnedEvent, PanelId, RemoteRunEvent, Settings, SyncProgress, UpdateState, VoiceProgress, WebhookRelayStatus } from '@shared/types'
+import type { AgentEvent, ApprovalRequest, AutomationRunEvent, JarvisApi, LearnedEvent, PanelId, RemoteRunEvent, ServiceState, Settings, SyncProgress, UpdateState, VoiceProgress, WebhookRelayStatus } from '@shared/types'
 import type { RemoteStatus } from '@shared/remote'
 
 function subscribe<T extends unknown[]>(channel: string, cb: (...args: T) => void) {
@@ -62,6 +62,12 @@ const api: JarvisApi = {
     reindex: (id) => ipcRenderer.invoke('memory:reindex', id),
     status: () => ipcRenderer.invoke('memory:status'),
     onSourcesChanged: (cb) => subscribe<[]>('jarvis:sources-changed', cb)
+  },
+  services: {
+    start: (id) => ipcRenderer.invoke('services:start', id),
+    stop: (id) => ipcRenderer.invoke('services:stop', id),
+    states: () => ipcRenderer.invoke('services:states'),
+    onState: (cb) => subscribe<[ServiceState]>('jarvis:service-state', cb)
   },
   onConversationsChanged: (cb) => subscribe<[]>('jarvis:conversations-changed', cb),
   onOpenConversation: (cb) => subscribe<[string]>('jarvis:open-conversation', cb),

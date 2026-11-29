@@ -116,6 +116,20 @@ export interface LearnedEvent {
   added: { id: number; type: MemoryType; content: string; updated?: boolean }[]
 }
 
+/** Optional local helpers Jarvis can start for you. */
+export type ServiceId = 'jev' | 'ollama'
+
+export interface ServiceState {
+  id: ServiceId
+  state: 'starting' | 'running' | 'stopping' | 'stopped' | 'error'
+  /** Latest log line, download step, or error. */
+  detail?: string
+  /** 0..1 while downloading a model. */
+  progress?: number
+  /** Jarvis launched this process (so it can stop it, and stops it on quit). */
+  owned: boolean
+}
+
 export interface MemoryStatus {
   memories: number
   chunks: number
@@ -826,6 +840,12 @@ export interface JarvisApi {
     reindex(id: number): Promise<void>
     status(): Promise<MemoryStatus>
     onSourcesChanged(cb: () => void): () => void
+  }
+  services: {
+    start(id: ServiceId): Promise<void>
+    stop(id: ServiceId): Promise<void>
+    states(): Promise<ServiceState[]>
+    onState(cb: (s: ServiceState) => void): () => void
   }
   /** Conversations written by another window or an automation. */
   onConversationsChanged(cb: () => void): () => void

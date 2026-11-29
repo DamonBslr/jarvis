@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, session, shell, type WebContents } from 'electron'
 import { stat, writeFile } from 'node:fs/promises'
-import type { AddressedRequest, AgentEvent, Automation, PanelId, ProviderId, RunRequest, Settings } from '@shared/types'
+import type { AddressedRequest, AgentEvent, Automation, PanelId, ProviderId, RunRequest, ServiceId, Settings } from '@shared/types'
 import { loadShellEnv } from './shellEnv'
 import { setAppMenu } from './appMenu'
 import * as store from './store'
@@ -51,6 +51,7 @@ import {
   toggleQuick
 } from './windows'
 import * as voice from './voice'
+import { initServices, serviceStates, startService, stopAllServices, stopService } from './services'
 import * as automations from './automations'
 import * as webhooks from './webhooks'
 import { checkForUpdates, initUpdater, installUpdate, updateState } from './updater'
@@ -277,6 +278,15 @@ function registerIpc() {
       }
     }
   })
+
+  // Optional local helpers (Jev classifier, Ollama embeddings) started from the Status tab.
+  initServices((s) => broadcast('jarvis:service-state', s))
+  ipcMain.handle('services:states', () => serviceStates())
+  ipcMain.handle('services:start', async (_e, id: ServiceId) => {
+    if (id !== 'jev' && id !== 'ollama') throw new Error(`Unknown service: ${id}`)
+    void startService(id, await store.getSettings())
+  })
+  ipcMain.handle('services:stop', (_e, id: ServiceId) => stopService(id))
 
   ipcMain.handle('pickFolder', async (e) => {
     const parent = BrowserWindow.fromWebContents(e.sender) ?? undefined
@@ -619,6 +629,7 @@ app.on('before-quit', (e) => {
 app.on('will-quit', () => {
   globalShortcut.unregisterAll()
   voice.shutdownSpeech()
+  stopAllServices()
   cancelAll()
 })
 
